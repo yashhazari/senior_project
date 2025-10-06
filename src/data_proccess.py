@@ -51,14 +51,39 @@ def process_csv():
     Also, I had to get rid of some extra -'s in the text that made the days/times look
     strange.
     """
-    
     dataframe["Days/Times"] = dataframe["Days/Times"].str.replace("\r\n", "")
     dataframe["Days/Times"] = dataframe["Days/Times"].str.replace(r'-(. )', r'\1', regex=True)
     dataframe["Days/Times"] = dataframe["Days/Times"].str.replace(r'(\d)([A-Z])', r'\1 \2', regex=True)
+
+    
+    """
+    Creation of a new column called campus to help with location constraint
+    
+    Goes through each of the rows and uses the calculate_campus function to determine
+    the value for the Campus section.
+    """
+    dataframe["Campus"] = dataframe.apply(calculate_campus, axis = 1)
 
     dataframe = dataframe.reset_index(drop =True)
 
     print(dataframe)
 
-process_csv()
+    return dataframe
 
+"""
+Custom case function to determine the campus of the section.
+
+Used as a custom function for the apply function when creating the "Campus" column.
+"""
+def calculate_campus(row):
+        
+        if "MAK" in row["Building/Room"]:
+            return "Allendale"
+        
+        elif "ONLINE ASYNCH" in row["Building/Room"] or "OL" in row["Inst Type"]:
+            return "No Location"
+          
+        else:
+            return "Grand Rapids"
+
+process_csv()
