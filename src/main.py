@@ -28,12 +28,12 @@ HTML_TEMPLATE = """
 """
 
 # Store the last uploaded file in memory (not persistent)
-uploaded_file_data = None
+current_df = None
 uploaded_filename = None
 
 @app.route("/", methods=["GET", "POST"])
 def index():
-    global uploaded_file_data, uploaded_filename
+    global current_df, uploaded_filename
     table_html = ""
     download_button = ""
 
@@ -41,12 +41,11 @@ def index():
         file = request.files["file"]
         if file:
             uploaded_filename = file.filename
-            uploaded_file_data = file.read()  # keep raw file data in memory
-            file.seek(0)  # reset pointer so pandas can read it too
+            current_df = pd.read_excel(file)
+            
+            # Modification here
 
-            # Read with pandas
-            df = pd.read_excel(file)
-            table_html = "<h3>Schedule:</h3>" + df.to_html(
+            table_html = "<h3>Schedule:</h3>" + current_df.to_html(
                 classes="table table-bordered table-striped",
                 index=False
             )
@@ -62,9 +61,14 @@ def index():
 
 @app.route("/download")
 def download():
-    global uploaded_file_data, uploaded_filename
-    if uploaded_file_data is None:
+    global current_df, uploaded_filename
+    if current_df is None:
         return "No file uploaded yet.", 400
+
+    output = io.BytesIO()
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        current_df.toexcel(writer, index=False)
+        output.seek(0)
 
     # Send the file back as a download
     return send_file(
