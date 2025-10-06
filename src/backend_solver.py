@@ -53,8 +53,6 @@ model.maximize(
     )
 )
 
-
-
 # Creates the solver and solve.
 solver = cp_model.CpSolver()
 status = solver.solve(model)
