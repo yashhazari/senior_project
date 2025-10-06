@@ -1,6 +1,6 @@
 import pandas as pd
 
-def process_csv():
+def process_csv_sections():
     dataframe = pd.read_csv("src/csv_files/sections.csv")
 
     # Get rid of duplicate classes
@@ -66,8 +66,6 @@ def process_csv():
 
     dataframe = dataframe.reset_index(drop =True)
 
-    print(dataframe)
-
     return dataframe
 
 """
@@ -86,4 +84,24 @@ def calculate_campus(row):
         else:
             return "Grand Rapids"
 
-process_csv()
+"""
+Processes the teaching preferences csv for the list of professors and number of sections they'll teach
+"""
+def process_csv_professors():
+    dataframe = pd.read_csv("src/csv_files/teaching_prefs.csv")
+
+    # Get rid of professors who are not teaching any sections
+    indices_of_professors_with_no_sections = dataframe[dataframe['max_sections'] == 0].index
+    dataframe.drop(indices_of_professors_with_no_sections, inplace = True)
+
+    dataframe = dataframe.reset_index(drop =True)
+
+    return dataframe
+
+def print_section_dataframe():
+     print(process_csv_sections())
+
+def print_professor_dataframe():
+     print(process_csv_professors())
+
+
