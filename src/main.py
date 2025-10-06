@@ -1,43 +1,78 @@
-from flask import Flask, request
+from flask import Flask, request, send_file
 import pandas as pd
+import io
 
 app = Flask(__name__)
 
-# HTML template as a Python string
+# HTML template with a Save button if a file was uploaded
 HTML_TEMPLATE = """
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Excel Viewer</title>
+    <title>Professor Assigner</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
 </head>
 <body class="container py-4">
-    <h2 class="mb-3">Upload and View Excel File</h2>
+    <h2 class="mb-3">Upload Schedule File</h2>
     <form method="POST" enctype="multipart/form-data" class="mb-4">
         <input type="file" name="file" accept=".xlsx,.xls" class="form-control mb-2" required>
         <button type="submit" class="btn btn-primary">Upload</button>
     </form>
 
     {table_html}
+
+    {download_button}
 </body>
 </html>
 """
 
+# Store the last uploaded file in memory (not persistent)
+uploaded_file_data = None
+uploaded_filename = None
+
 @app.route("/", methods=["GET", "POST"])
 def index():
+    global uploaded_file_data, uploaded_filename
     table_html = ""
+    download_button = ""
+
     if request.method == "POST":
         file = request.files["file"]
         if file:
-            # Read Excel file into a pandas DataFrame
+            uploaded_filename = file.filename
+            uploaded_file_data = file.read()  # keep raw file data in memory
+            file.seek(0)  # reset pointer so pandas can read it too
+
+            # Read with pandas
             df = pd.read_excel(file)
-            # Convert DataFrame to HTML table with Bootstrap styling
-            table_html = "<h3>Excel Data:</h3>" + df.to_html(
+            table_html = "<h3>Schedule:</h3>" + df.to_html(
                 classes="table table-bordered table-striped",
                 index=False
             )
-    return HTML_TEMPLATE.format(table_html=table_html)
+
+            # Show download button
+            download_button = """
+            <form method="GET" action="/download">
+                <button type="submit" class="btn btn-success mt-3">Download Schedule</button>
+            </form>
+            """
+
+    return HTML_TEMPLATE.format(table_html=table_html, download_button=download_button)
+
+@app.route("/download")
+def download():
+    global uploaded_file_data, uploaded_filename
+    if uploaded_file_data is None:
+        return "No file uploaded yet.", 400
+
+    # Send the file back as a download
+    return send_file(
+        io.BytesIO(uploaded_file_data),
+        as_attachment=True,
+        download_name=uploaded_filename or "download.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
 
 if __name__ == "__main__":
     app.run(debug=True)
