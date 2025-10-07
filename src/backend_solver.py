@@ -17,7 +17,7 @@ all_professors = range(num_professors)
 # Creates the model
 model = cp_model.CpModel()
 
-# This creates a schedule assignment variable where schedule[(t,s)] equals 1 if teacher 't' is assigned to section 's'
+# This creates a schedule assignment variable where schedule[(p,s)] equals 1 if professor 'p' is assigned to section 's'
 schedule = {}
 for p in all_professors:
     for s in all_sections:
@@ -25,11 +25,11 @@ for p in all_professors:
 
 
 
-# This sections adds the constraint where a section needs to be assigned 1 teacher
+# This sections adds the constraint where a section needs to be assigned 1 professor
 for s in all_sections:
     model.add_exactly_one(schedule[(p, s)] for p in all_professors)
 
-# Distribute the sections to teachers evenly
+# Distribute the sections to professors evenly
 min_sections_per_teacher = num_sections // num_professors
 if num_sections % num_professors == 0:
     max_sections_per_teacher = min_sections_per_teacher
@@ -48,7 +48,7 @@ for p in all_professors:
 solver = cp_model.CpSolver()
 status = solver.solve(model)
 
-if status == cp_model.FEASIBLE:
+if  status == cp_model.OPTIMAL or status == cp_model.FEASIBLE:
     print("Solution:")
 
     for p in all_professors:

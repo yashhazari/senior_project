@@ -1,4 +1,5 @@
 import pandas as pd
+import re
 
 def process_csv_sections():
     dataframe = pd.read_csv("src/csv_files/sections.csv")
@@ -55,7 +56,10 @@ def process_csv_sections():
     dataframe["Days/Times"] = dataframe["Days/Times"].str.replace(r'-(. )', r'\1', regex=True)
     dataframe["Days/Times"] = dataframe["Days/Times"].str.replace(r'(\d)([A-Z])', r'\1 \2', regex=True)
 
-    
+    dataframe["Time"] = dataframe.apply(calculate_date_bitstring, axis = 1)
+
+    # dataframe["Date Bitstring"]
+
     """
     Creation of a new column called campus to help with location constraint
     
@@ -74,15 +78,99 @@ Custom case function to determine the campus of the section.
 Used as a custom function for the apply function when creating the "Campus" column.
 """
 def calculate_campus(row):
+    if "MAK" in row["Building/Room"]:
+        return "Allendale"
+    
+    elif "ONLINE ASYNCH" in row["Building/Room"] or "OL" in row["Inst Type"]:
+        return "No Location"
         
-        if "MAK" in row["Building/Room"]:
-            return "Allendale"
+    else:
+        return "Grand Rapids"
+
+"""
+Custom case function to represent the time of a section via a bit string.
+
+Used as a custom function for the apply function when creating the "Time" Column
+
+The first 5 bits represent the day (M T W R F)
+Example:
+10100 (represents that the classes are on Monday and Wednesday)
+
+The Next 13 bits represent the time/hour that the section occupies starting from 8:00am / 0800
+Example:
+1110000000000 (Occupies the 8, 9, 10th hour / 8 - 10:50)
+
+If the bitstring is larger than 17 bits, then that just means that there's a second class time.
+
+"""    
+def calculate_date_bitstring(row):
+    row_time_string = row["Days/Times"]
+
+    number_amount = sum(c.isdigit() for c in row_time_string)
+    if number_amount == 0:
+        return "-"
+    elif number_amount < 9:
+
         
-        elif "ONLINE ASYNCH" in row["Building/Room"] or "OL" in row["Inst Type"]:
-            return "No Location"
-          
-        else:
-            return "Grand Rapids"
+        first_5_bits = helper_calculate_first_5_bits(row_time_string)
+        last_13_bits = helper_calculate_last_13_bits(row_time_string)
+
+        return first_5_bits + last_13_bits
+
+    else:
+        # This code is reached when there are multiple dates, meaning we'll have to have a 36 bit string
+        reg_expr = r'\d '
+        find_seperation_of_dates = re.search(reg_expr, row["Days/Times"]) 
+        index_of_seperate_dates = find_seperation_of_dates.start()
+
+        first_date = row_time_string[0:index_of_seperate_dates+1]
+        first_date_first_5_bits = helper_calculate_first_5_bits(first_date)
+        first_date_last_13_bits = helper_calculate_last_13_bits(first_date)
+
+        second_date = row_time_string[index_of_seperate_dates+1:]
+        second_date_first_5_bits = helper_calculate_first_5_bits(second_date)
+        second_date_last_13_bits = helper_calculate_last_13_bits(second_date)
+
+        return first_date_first_5_bits + first_date_last_13_bits + second_date_first_5_bits + second_date_last_13_bits
+
+def helper_calculate_first_5_bits(row_time_string):
+    first_5_bits = 0b00000
+    time_string_length = len(row_time_string)
+
+    # Loop that calculates the first 5 bits
+    for index in range(time_string_length):
+        if row_time_string[index] == "M":
+            first_5_bits = first_5_bits | 0b10000
+
+        elif row_time_string[index] == "T":
+            first_5_bits = first_5_bits | 0b01000
+
+        elif row_time_string[index] == "W":
+            first_5_bits = first_5_bits | 0b00100
+
+        elif row_time_string[index] == "R":
+            first_5_bits = first_5_bits | 0b00010
+
+        elif row_time_string[index] == "F":
+            first_5_bits = first_5_bits | 0b00001
+        
+    first_5_bits = bin(first_5_bits)[2:].zfill(5)
+    
+    return first_5_bits
+    
+def helper_calculate_last_13_bits(row_time_string):
+    time_string_length = len(row_time_string)
+
+    start_hour = int(row_time_string[time_string_length - 9 : time_string_length - 7])
+    end_hour = int(row_time_string[time_string_length - 4 : time_string_length - 2])
+
+    start_hour -= 8
+    end_hour -= 8
+    
+    ones_amount = (end_hour - start_hour) + 1
+    last_13_bits = ('0' * start_hour) + ('1' * ones_amount) + ('0' * (13 - (start_hour + ones_amount)))
+
+    return last_13_bits
 
 """
 Processes the teaching preferences csv for the list of professors and number of sections they'll teach
@@ -99,9 +187,18 @@ def process_csv_professors():
     return dataframe
 
 def print_section_dataframe():
-     print(process_csv_sections())
+    pd.set_option('display.max_rows', None)
+    pd.set_option('display.max_columns', None)
+    pd.set_option('display.width', 1000)
+    pd.set_option('display.max_colwidth', None)
+    print(process_csv_sections())
 
 def print_professor_dataframe():
-     print(process_csv_professors())
+    pd.set_option('display.max_rows', None)
+    pd.set_option('display.max_columns', None)
+    pd.set_option('display.width', 1000)
+    pd.set_option('display.max_colwidth', None)
+    print(process_csv_professors())
 
 
+print_section_dataframe()
