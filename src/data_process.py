@@ -7,8 +7,8 @@ def process_csv_sections():
     # Get rid of duplicate classes
     dataframe.drop_duplicates(inplace = True)
 
-    # Get rid of courses that have been cancelled based on Seats available
-    indices_of_closed_sections = dataframe[dataframe['Seats Available'] == 'Closed'].index
+    # Get rid of courses that have been hidden or cancelled based on Seats available
+    indices_of_closed_sections = dataframe[dataframe['Seats Available'] == 'Hidden'].index
     dataframe.drop(indices_of_closed_sections, inplace = True)
 
     indices_of_cancelled_sections = dataframe[dataframe['Seats Available'] == 'Canceled'].index
@@ -199,6 +199,3 @@ def print_professor_dataframe():
     pd.set_option('display.width', 1000)
     pd.set_option('display.max_colwidth', None)
     print(process_csv_professors())
-
-
-print_section_dataframe()

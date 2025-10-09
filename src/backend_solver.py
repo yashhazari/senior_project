@@ -1,6 +1,5 @@
 from ortools.sat.python import cp_model
-from typing import Union
-from data_proccess import *
+from data_process import *
 import pandas as pd
 
 # Dataframe variables
@@ -21,7 +20,7 @@ model = cp_model.CpModel()
 schedule = {}
 for p in all_professors:
     for s in all_sections:
-        schedule[(p, s)] = model.new_bool_var(f"schedule_t{p}_s{s}")
+        schedule[(p, s)] = model.new_bool_var(f"schedule_p{p}_s{s}")
 
 
 
