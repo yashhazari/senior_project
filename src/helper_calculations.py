@@ -1,10 +1,10 @@
 from data_process import *
 import pandas as pd
 
-conflicting_sections_dict = {}
+conflicting_time_sections_dict = {}
 
 """
-This function is a helper function that creates a dictionary of lists that contain conflicting sections.
+This function is a helper function that creates a dictionary of lists that contains conflicting sections.
 
 So a professor is unable to teach sections under the same list as it would break a hard constraint.
 
@@ -15,7 +15,7 @@ def find_time_sections():
     for day in range(5):
         for hour in range(13):
             key = str(day) + '_' + str(hour)
-            conflicting_sections_dict[key] = []
+            conflicting_time_sections_dict[key] = []
 
     # Loop through each of the bit strings and based on their bits, put them
 
@@ -32,7 +32,7 @@ def find_time_sections():
         else:
             pass
     
-    return conflicting_sections_dict
+    return conflicting_time_sections_dict
         
 def add_section_to_dictionary(bitstring,index):
     days = []
@@ -49,5 +49,4 @@ def add_section_to_dictionary(bitstring,index):
     for day in days:
         for hour in hours:
             key = str(day) + '_' + str(hour)
-            conflicting_sections_dict[key].append(index)
-
+            conflicting_time_sections_dict[key].append(index)
