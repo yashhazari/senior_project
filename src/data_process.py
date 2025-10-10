@@ -68,7 +68,7 @@ def process_csv_sections():
     """
     dataframe["Campus"] = dataframe.apply(calculate_campus, axis = 1)
 
-    dataframe = dataframe.reset_index(drop =True)
+    dataframe = dataframe.reset_index()
 
     return dataframe
 
@@ -182,9 +182,24 @@ def process_csv_professors():
     indices_of_professors_with_no_sections = dataframe[dataframe['max_sections'] == 0].index
     dataframe.drop(indices_of_professors_with_no_sections, inplace = True)
 
-    dataframe = dataframe.reset_index(drop =True)
+    dataframe = dataframe.reset_index()
 
     return dataframe
+
+def process_solution(prof_sec_assignment, professor_dataframe, section_dataframe):
+    original_sect_dataframe = pd.read_csv("src/csv_files/sections.csv")
+    original_sect_dataframe['Instructor(s)'] = "Unassigned"
+
+    original_sect_dataframe.rename(columns = {'Instructor(s)': 'Assigned Instructor'}, inplace = True)
+
+    for professor, section in prof_sec_assignment:
+        name_of_professor = professor_dataframe.iloc[professor,1]
+        section_index = section_dataframe.iloc[section,0]
+        original_sect_dataframe.iloc[section_index,15] = name_of_professor
+
+    return original_sect_dataframe
+
+
 
 def print_section_dataframe():
     pd.set_option('display.max_rows', None)
@@ -199,3 +214,5 @@ def print_professor_dataframe():
     pd.set_option('display.width', 1000)
     pd.set_option('display.max_colwidth', None)
     print(process_csv_professors())
+
+    
