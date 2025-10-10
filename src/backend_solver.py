@@ -1,6 +1,7 @@
 from ortools.sat.python import cp_model
 from data_process import *
 import pandas as pd
+from helper_calculations import *
 
 # Dataframe variables
 section_dataframe = process_csv_sections()
@@ -11,6 +12,8 @@ num_sections = len(section_dataframe)
 num_professors = len(professor_dataframe)
 all_sections = range(num_sections)
 all_professors = range(num_professors)
+
+conflicting_sections_dict = find_time_sections()
 
 
 # Creates the model
@@ -41,6 +44,11 @@ for p in all_professors:
         sections_assigned.append(schedule[(p, s)])
     model.add(min_sections_per_teacher <= sum(sections_assigned))
     model.add(sum(sections_assigned) <= max_sections_per_teacher)
+
+for p in all_professors:
+    for key in conflicting_sections_dict:
+        conflicting_classes = [schedule[(p,index)] for index in conflicting_sections_dict[key]]
+        model.AddAtMostOne(conflicting_classes)
 
 
 # Creates the solver and solve.
