@@ -3,6 +3,12 @@ import pandas as pd
 
 conflicting_sections_dict = {}
 
+"""
+This function is a helper function that creates a dictionary of lists that contain conflicting sections.
+
+So a professor is unable to teach sections under the same list as it would break a hard constraint.
+
+"""
 def find_time_sections():
     sections_dataframe = process_csv_sections()
 
@@ -26,8 +32,6 @@ def find_time_sections():
         else:
             pass
     
-    print(conflicting_sections_dict)
-
     return conflicting_sections_dict
         
 def add_section_to_dictionary(bitstring,index):
