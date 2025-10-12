@@ -1,12 +1,13 @@
-from ortools.sat.python import cp_model
-from data_process import *
 import pandas as pd
+from ortools.sat.python import cp_model
+from data_process import process_csv_sections, process_csv_professors
 from helper_calculations import find_time_sections
 
-def backend_solver_compute():
+
+def backend_solver_compute(sections_path=None, prefs_path=None, output_path="result_output.xlsx"):
     # Dataframe variables
-    section_dataframe = process_csv_sections()
-    professor_dataframe = process_csv_professors()
+    section_dataframe = process_csv_sections(sections_path)
+    professor_dataframe = process_csv_professors(prefs_path)
 
     # Data variables
     num_sections = len(section_dataframe)
@@ -16,72 +17,74 @@ def backend_solver_compute():
 
     conflicting_time_sections_dict = find_time_sections()
 
-
     # Creates the model
     model = cp_model.CpModel()
 
-    # This creates a schedule assignment variable where schedule[(p,s)] equals 1 if professor 'p' is assigned to section 's'
+    # This creates a schedule assignment variable where schedule[(p,s)] equals 1 if professor 'p'
+    # is assigned to section 's'
     schedule = {}
     for p in all_professors:
         for s in all_sections:
-            schedule[(p, s)] = model.new_bool_var(f"schedule_p{p}_s{s}")
-
-
+            schedule[(p, s)] = model.NewBoolVar(f"schedule_p{p}_s{s}")
 
     # This sections adds the constraint where a section needs to be assigned 1 professor
     for s in all_sections:
-        model.add_exactly_one(schedule[(p, s)] for p in all_professors)
+        model.AddExactlyOne(schedule[(p, s)] for p in all_professors)
 
     # Distribute the sections to professors evenly
     min_sections_per_teacher = num_sections // num_professors
-    if num_sections % num_professors == 0:
-        max_sections_per_teacher = min_sections_per_teacher
-    else:
-        max_sections_per_teacher = min_sections_per_teacher + 1
+    max_sections_per_teacher = min_sections_per_teacher + (1 if num_sections % num_professors else 0)
 
     # Equally Distribute Sections Constraint
     for p in all_professors:
-        sections_assigned = []
-        for s in all_sections:
-            sections_assigned.append(schedule[(p, s)])
-        model.add(min_sections_per_teacher <= sum(sections_assigned))
-        model.add(sum(sections_assigned) <= max_sections_per_teacher)
+        assigned = [schedule[(p, s)] for s in all_sections]
+        model.Add(sum(assigned) >= min_sections_per_teacher)
+        model.Add(sum(assigned) <= max_sections_per_teacher)
 
     # Time Constraint
     for p in all_professors:
         for key in conflicting_time_sections_dict:
-            conflicting_classes = [schedule[(p,index)] for index in conflicting_time_sections_dict[key]]
+            conflicting_classes = [schedule[(p, idx)] for idx in conflicting_time_sections_dict[key]]
             model.AddAtMostOne(conflicting_classes)
-
-
 
     # Creates the solver and solve.
     solver = cp_model.CpSolver()
-    status = solver.solve(model)
+    solver.Solve(model)
 
-    if status == cp_model.OPTIMAL or status == cp_model.FEASIBLE:
-        print("Solution:")
-        prof_sec_assignment = []
+    results = []
+
+    # Detect best-matching section name column
+    possible_section_cols = ["Section Name", "Course and Section", "Section", "Course", "course_and_section"]
+    section_col = next((c for c in possible_section_cols if c in section_dataframe.columns), None)
+    if section_col is None:
+        raise KeyError(
+            f"None of the expected section name columns found. Columns present: {list(section_dataframe.columns)}"
+        )
+    # Detect best-matching professor name column
+    possible_prof_cols = ["Professor Name", "Name", "Instructor", "name"]
+    prof_col = next((c for c in possible_prof_cols if c in professor_dataframe.columns), None)
+    if prof_col is None:
+        raise KeyError(
+            f"None of the expected professor name columns found. Columns present: {list(professor_dataframe.columns)}"
+        )
+
+    # Build assignment results
+    for s in all_sections:
         for p in all_professors:
-            for s in all_sections:
-                if solver.value(schedule[(p, s)]) == 1:
-                    # print(professor_dataframe.iloc[p,1], "assigned for section", section_dataframe.iloc[s,1])
-                    prof_sec_assignment.append((p,s))
-        
-        solution_df = process_solution(prof_sec_assignment, professor_dataframe, section_dataframe)
-
-        print()
-
-        return solution_df
-
-    else:
-        print("No feasible solution found !")
-        return
-
-    
+            if solver.Value(schedule[(p, s)]) == 1:
+                results.append({
+                    "Section": section_dataframe.iloc[s][section_col],
+                    "Assigned Professor": professor_dataframe.iloc[p][prof_col]
+                })
 
     # Statistics.
     # print("\nStatistics")
     # print(f"  - conflicts: {solver.num_conflicts}")
     # print(f"  - branches : {solver.num_branches}")
     # print(f"  - wall time: {solver.wall_time}s")
+
+    # Export results
+    result_df = pd.DataFrame(results)
+    result_df.to_excel(output_path, index=False)
+    return output_path
+

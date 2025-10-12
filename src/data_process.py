@@ -1,51 +1,33 @@
 import pandas as pd
 import re
 
-def process_csv_sections():
-    dataframe = pd.read_csv("src/csv_files/sections.csv")
 
+def process_csv_sections(file_path=None):
+    path = file_path or "src/csv_files/sections.csv"
+    dataframe = pd.read_csv(path)
     # Get rid of duplicate classes
-    dataframe.drop_duplicates(inplace = True)
-
-    # Get rid of courses that have been hidden or cancelled based on Seats available
-    indices_of_closed_sections = dataframe[dataframe['Seats Available'] == 'Hidden'].index
-    dataframe.drop(indices_of_closed_sections, inplace = True)
-
-    indices_of_cancelled_sections = dataframe[dataframe['Seats Available'] == 'Canceled'].index
-    dataframe.drop(indices_of_cancelled_sections, inplace = True)
-
-
+    dataframe.drop_duplicates(inplace=True)
+    # Filter canceled
+    dataframe = dataframe[
+        (dataframe['Seats Available'] != 'Canceled')
+    ]
     # Get rid of specific sections that don't need assignment
-    mask_of_unassigned_sections = (
-        dataframe["Course and Section"].str.contains('99') |
-        dataframe["Course and Section"].str.contains('685') |
-        dataframe["Course and Section"].str.contains('692') |
-        dataframe["Course and Section"].str.contains('695') |
-        dataframe["Course and Section"].str.contains('696') |
-        dataframe["Course and Section"].str.contains('693') |
-        dataframe["Course and Section"].str.contains('690') |
-        dataframe["Course and Section"].str.contains('490') 
+    mask_of_unassigned_sections = dataframe["Course and Section"].str.contains(
+        '99|685|692|695|696|693|690|490', regex=True
     )
-
-    dataframe.drop(dataframe[mask_of_unassigned_sections].index, inplace = True)
-
-    # Get rid of columns that won't help the solver
-    dataframe.drop("Crn", axis=1, inplace=True)
-    dataframe.drop('Camp Code',axis=1,inplace=True)
-    dataframe.drop('Start/End',axis=1,inplace=True)
-    dataframe.drop('Session',axis=1,inplace=True)
-    dataframe.drop('Sched type',axis=1,inplace=True)
-    dataframe.drop('Limit',axis=1,inplace=True)
-    dataframe.drop('Wait Cap',axis=1,inplace=True)
-    dataframe.drop('Wait Cnt',axis=1,inplace=True)
-    dataframe.drop('Instructor(s)',axis=1,inplace=True)
-    dataframe.drop('Notes',axis=1,inplace=True)
-    dataframe.drop('Seats Available',axis=1,inplace=True)
-    dataframe.drop('Enrolled',axis=1,inplace=True)
+    dataframe = dataframe[~mask_of_unassigned_sections]
+    # Get rid of columns that won't help the solver (drop only if present)
+    drop_cols = [
+        "Crn", "Camp Code", "Start/End", "Session", "Sched type", "Limit",
+        "Wait Cap", "Wait Cnt", "Instructor(s)", "Notes", "Seats Available", "Enrolled"
+    ]
+    for col in drop_cols:
+        if col in dataframe.columns:
+            dataframe.drop(col, axis=1, inplace=True)
 
     """
     Clean up days/times
-
+    
     Some sections have different days/times depending on the week which ends up
     having a \r\n in the data. So this just loops over the dataframe to get rid of it
 
@@ -56,9 +38,9 @@ def process_csv_sections():
     dataframe["Days/Times"] = dataframe["Days/Times"].str.replace(r'-(. )', r'\1', regex=True)
     dataframe["Days/Times"] = dataframe["Days/Times"].str.replace(r'(\d)([A-Z])', r'\1 \2', regex=True)
 
-    dataframe["Time"] = dataframe.apply(calculate_date_bitstring, axis = 1)
+    dataframe["Time"] = dataframe.apply(calculate_date_bitstring, axis=1)
 
-    # dataframe["Date Bitstring"]
+    # dataframe["Date Bitstring]
 
     """
     Creation of a new column called campus to help with location constraint
@@ -66,11 +48,26 @@ def process_csv_sections():
     Goes through each of the rows and uses the calculate_campus function to determine
     the value for the Campus section.
     """
-    dataframe["Campus"] = dataframe.apply(calculate_campus, axis = 1)
+    dataframe["Campus"] = dataframe.apply(calculate_campus, axis=1)
 
-    dataframe = dataframe.reset_index()
+    dataframe = dataframe.reset_index(drop=True)
 
     return dataframe
+
+
+def process_csv_professors(file_path=None):
+    """
+    Processes the teaching preferences csv for the list of professors and number of sections they'll teach
+    If a file path is provided, use it; otherwise fall back to 'src/csv_files/teaching_prefs.csv'.
+    """
+    path = file_path or "src/csv_files/teaching_prefs.csv"
+    dataframe = pd.read_csv(path)
+
+    # Get rid of professors who are not teaching any sections
+    dataframe = dataframe[dataframe['max_sections'] != 0].reset_index(drop=True)
+
+    return dataframe
+
 
 """
 Custom case function to determine the campus of the section.
@@ -80,12 +77,13 @@ Used as a custom function for the apply function when creating the "Campus" colu
 def calculate_campus(row):
     if "MAK" in row["Building/Room"]:
         return "Allendale"
-    
+
     elif "ONLINE ASYNCH" in row["Building/Room"] or "OL" in row["Inst Type"]:
         return "No Location"
-        
+
     else:
         return "Grand Rapids"
+
 
 """
 Custom case function to represent the time of a section via a bit string.
@@ -101,8 +99,7 @@ Example:
 1110000000000 (Occupies the 8, 9, 10th hour / 8 - 10:50)
 
 If the bitstring is larger than 17 bits, then that just means that there's a second class time.
-
-"""    
+"""
 def calculate_date_bitstring(row):
     row_time_string = row["Days/Times"]
 
@@ -110,17 +107,13 @@ def calculate_date_bitstring(row):
     if number_amount == 0:
         return "-"
     elif number_amount < 9:
-
-        
         first_5_bits = helper_calculate_first_5_bits(row_time_string)
         last_13_bits = helper_calculate_last_13_bits(row_time_string)
-
         return first_5_bits + last_13_bits
-
     else:
         # This code is reached when there are multiple dates, meaning we'll have to have a 36 bit string
         reg_expr = r'\d '
-        find_seperation_of_dates = re.search(reg_expr, row["Days/Times"]) 
+        find_seperation_of_dates = re.search(reg_expr, row["Days/Times"])
         index_of_seperate_dates = find_seperation_of_dates.start()
 
         first_date = row_time_string[0:index_of_seperate_dates+1]
@@ -132,6 +125,7 @@ def calculate_date_bitstring(row):
         second_date_last_13_bits = helper_calculate_last_13_bits(second_date)
 
         return first_date_first_5_bits + first_date_last_13_bits + second_date_first_5_bits + second_date_last_13_bits
+
 
 def helper_calculate_first_5_bits(row_time_string):
     first_5_bits = 0b00000
@@ -153,11 +147,11 @@ def helper_calculate_first_5_bits(row_time_string):
 
         elif row_time_string[index] == "F":
             first_5_bits = first_5_bits | 0b00001
-        
+
     first_5_bits = bin(first_5_bits)[2:].zfill(5)
-    
     return first_5_bits
-    
+
+
 def helper_calculate_last_13_bits(row_time_string):
     time_string_length = len(row_time_string)
 
@@ -166,39 +160,11 @@ def helper_calculate_last_13_bits(row_time_string):
 
     start_hour -= 8
     end_hour -= 8
-    
+
     ones_amount = (end_hour - start_hour) + 1
     last_13_bits = ('0' * start_hour) + ('1' * ones_amount) + ('0' * (13 - (start_hour + ones_amount)))
 
     return last_13_bits
-
-"""
-Processes the teaching preferences csv for the list of professors and number of sections they'll teach
-"""
-def process_csv_professors():
-    dataframe = pd.read_csv("src/csv_files/teaching_prefs.csv")
-
-    # Get rid of professors who are not teaching any sections
-    indices_of_professors_with_no_sections = dataframe[dataframe['max_sections'] == 0].index
-    dataframe.drop(indices_of_professors_with_no_sections, inplace = True)
-
-    dataframe = dataframe.reset_index()
-
-    return dataframe
-
-def process_solution(prof_sec_assignment, professor_dataframe, section_dataframe):
-    original_sect_dataframe = pd.read_csv("src/csv_files/sections.csv")
-    original_sect_dataframe['Instructor(s)'] = "Unassigned"
-
-    original_sect_dataframe.rename(columns = {'Instructor(s)': 'Assigned Instructor'}, inplace = True)
-
-    for professor, section in prof_sec_assignment:
-        name_of_professor = professor_dataframe.iloc[professor,1]
-        section_index = section_dataframe.iloc[section,0]
-        original_sect_dataframe.iloc[section_index,15] = name_of_professor
-
-    return original_sect_dataframe
-
 
 
 def print_section_dataframe():
@@ -208,6 +174,7 @@ def print_section_dataframe():
     pd.set_option('display.max_colwidth', None)
     print(process_csv_sections())
 
+
 def print_professor_dataframe():
     pd.set_option('display.max_rows', None)
     pd.set_option('display.max_columns', None)
@@ -215,4 +182,3 @@ def print_professor_dataframe():
     pd.set_option('display.max_colwidth', None)
     print(process_csv_professors())
 
-    

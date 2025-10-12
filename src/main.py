@@ -1,83 +1,120 @@
-from flask import Flask, request, send_file
+from flask import Flask, render_template_string, request, send_file
+import os
 import pandas as pd
-import io
+import tempfile
+import traceback
+import backend_solver
+import data_process
+import helper_calculations
 
 app = Flask(__name__)
 
-# HTML template with a Save button if a file was uploaded
-HTML_TEMPLATE = """
+UPLOAD_FOLDER = tempfile.mkdtemp()
+RESULT_FILE = os.path.join(UPLOAD_FOLDER, "result_output.xlsx")
+
+# HTML Template
+TEMPLATE = """
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <title>Professor Assigner</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+  <meta charset="UTF-8" />
+  <title>Course Assignment Solver</title>
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"
+  />
 </head>
-<body class="container py-4">
-    <h2 class="mb-3">Upload Schedule File</h2>
-    <form method="POST" enctype="multipart/form-data" class="mb-4">
-        <input type="file" name="file" accept=".xlsx,.xls" class="form-control mb-2" required>
-        <button type="submit" class="btn btn-primary">Upload</button>
+<body class="bg-light">
+  <div class="container py-5">
+    <h2 class="mb-4 text-center">Course Assignment Solver</h2>
+
+    <form
+      action="/compute"
+      method="post"
+      enctype="multipart/form-data"
+      class="border p-4 rounded bg-white shadow-sm"
+    >
+      <div class="mb-3">
+        <label for="sections_file" class="form-label fw-bold">Upload Sections File</label>
+        <input class="form-control" type="file" name="sections_file" accept=".csv,.xlsx" required />
+      </div>
+
+      <div class="mb-3">
+        <label for="prefs_file" class="form-label fw-bold">Upload Teaching Preferences File</label>
+        <input class="form-control" type="file" name="prefs_file" accept=".csv,.xlsx" required />
+      </div>
+
+      <button type="submit" class="btn btn-primary w-100">Compute</button>
     </form>
 
-    {table_html}
+    {% if error %}
+    <div class="alert alert-danger mt-4">{{ error }}</div>
+    {% endif %}
 
-    {download_button}
+    {% if tables %}
+    <div class="mt-5">
+      <h4>✅ Computation Complete!</h4>
+      {% for table in tables %}
+      <div class="table-responsive">{{ table|safe }}</div>
+      {% endfor %}
+    </div>
+
+    <div class="mt-3">
+      <a href="{{ download_link }}" class="btn btn-success">Download Result File</a>
+    </div>
+    {% endif %}
+  </div>
 </body>
 </html>
 """
 
-# Store the last uploaded file in memory (not persistent)
-current_df = None
-uploaded_filename = None
 
-@app.route("/", methods=["GET", "POST"])
+@app.route('/')
 def index():
-    global current_df, uploaded_filename
-    table_html = ""
-    download_button = ""
+    return render_template_string(TEMPLATE)
 
-    if request.method == "POST":
-        file = request.files["file"]
-        if file:
-            uploaded_filename = file.filename
-            current_df = pd.read_excel(file)
-            
-            # Modification here
 
-            table_html = "<h3>Schedule:</h3>" + current_df.to_html(
-                classes="table table-bordered table-striped",
-                index=False
-            )
+# Function to call functions for constraint solver
+# Does some set up work to adjust/use/save file paths
+@app.route('/compute', methods=['POST'])
+def compute():
+    try:
+        sections_file = request.files.get('sections_file')
+        prefs_file = request.files.get('prefs_file')
+        if not sections_file or not prefs_file:
+            return render_template_string(TEMPLATE, error="Please upload both files.")
+        sections_path = os.path.join(UPLOAD_FOLDER, sections_file.filename)
+        prefs_path = os.path.join(UPLOAD_FOLDER, prefs_file.filename)
+        sections_file.save(sections_path)
+        prefs_file.save(prefs_path)
+        result_path = backend_solver.backend_solver_compute(
+            sections_path=sections_path,
+            prefs_path=prefs_path,
+            output_path=RESULT_FILE
+        )
+        if not os.path.exists(result_path):
+            raise FileNotFoundError("Expected result file not found after computation.")
+        df = pd.read_csv(result_path) if result_path.endswith(".csv") else pd.read_excel(result_path)
+        table_html = df.to_html(classes="table table-bordered table-striped", index=False)
+        table_html = f'<div style="max-height:700px; overflow-y:auto;">{table_html}</div>'
+        return render_template_string(
+            TEMPLATE,
+            tables=[table_html],
+            download_link='/download'
+        )
+    except Exception as e:
+        print("❌ Error during computation:", traceback.format_exc())
+        return render_template_string(TEMPLATE, error=f"❌ Error during computation: {e}")
 
-            # Show download button
-            download_button = """
-            <form method="GET" action="/download">
-                <button type="submit" class="btn btn-success mt-3">Download Schedule</button>
-            </form>
-            """
 
-    return HTML_TEMPLATE.format(table_html=table_html, download_button=download_button)
-
-@app.route("/download")
+# Download function
+@app.route('/download')
 def download():
-    global current_df, uploaded_filename
-    if current_df is None:
-        return "No file uploaded yet.", 400
+    if os.path.exists(RESULT_FILE):
+        return send_file(RESULT_FILE, as_attachment=True)
+    return "No result file available", 404
 
-    output = io.BytesIO()
-    with pd.ExcelWriter(output, engine="openpyxl") as writer:
-        current_df.toexcel(writer, index=False)
-        output.seek(0)
 
-    # Send the file back as a download
-    return send_file(
-        io.BytesIO(uploaded_file_data),
-        as_attachment=True,
-        download_name=uploaded_filename or "download.xlsx",
-        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    )
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     app.run(debug=True)
 

@@ -9,6 +9,8 @@ This function is a helper function that creates a dictionary of lists that conta
 So a professor is unable to teach sections under the same list as it would break a hard constraint.
 
 """
+
+
 def find_time_sections():
     sections_dataframe = process_csv_sections()
 
@@ -19,11 +21,10 @@ def find_time_sections():
 
     # Loop through each of the bit strings and based on their bits, put them
 
-    for index,row in sections_dataframe.iterrows():
+    for index, row in sections_dataframe.iterrows():
         row_bitstring = row["Time"]
         if len(row_bitstring) == 18:
             add_section_to_dictionary(row_bitstring,index)
-            
 
         elif len(row_bitstring) == 36:
             add_section_to_dictionary(row_bitstring[0:18],index)
@@ -33,7 +34,8 @@ def find_time_sections():
             pass
     
     return conflicting_time_sections_dict
-        
+
+
 def add_section_to_dictionary(bitstring,index):
     days = []
     hours = []
@@ -50,3 +52,4 @@ def add_section_to_dictionary(bitstring,index):
         for hour in hours:
             key = str(day) + '_' + str(hour)
             conflicting_time_sections_dict[key].append(index)
+
