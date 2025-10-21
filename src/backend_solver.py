@@ -15,7 +15,7 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
     all_sections = range(num_sections)
     all_professors = range(num_professors)
 
-    conflicting_time_sections_dict = find_time_sections()
+    conflicting_time_sections_dict, conflicting_location_pairs = find_time_sections()
 
     # Creates the model
     model = cp_model.CpModel()
@@ -41,11 +41,15 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
         model.Add(sum(assigned) >= min_sections_per_teacher)
         model.Add(sum(assigned) <= max_sections_per_teacher)
 
-    # Time Constraint
+    # Time Constraint and Location Constraint
     for p in all_professors:
         for key in conflicting_time_sections_dict:
             conflicting_classes = [schedule[(p, idx)] for idx in conflicting_time_sections_dict[key]]
             model.AddAtMostOne(conflicting_classes)
+
+        for conflicting_pair in conflicting_location_pairs:
+            model.AddAtMostOne([schedule[(p,conflicting_pair[0])], schedule[(p,conflicting_pair[1])]])
+
 
     # Creates the solver and solve.
     solver = cp_model.CpSolver()
