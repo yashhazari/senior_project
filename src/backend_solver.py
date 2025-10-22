@@ -78,14 +78,13 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
                 })
 
     # Statistics.
-    print("\nStatistics")
-    print(f"  - conflicts: {solver.num_conflicts}")
-    print(f"  - branches : {solver.num_branches}")
-    print(f"  - wall time: {solver.wall_time}s")
+    # print("\nStatistics")
+    # print(f"  - conflicts: {solver.num_conflicts}")
+    # print(f"  - branches : {solver.num_branches}")
+    # print(f"  - wall time: {solver.wall_time}s")
 
     # Export results
     result_df = pd.DataFrame(results)
-    print(result_df)
     result_df.to_excel(output_path, index=False)
     return output_path
 
