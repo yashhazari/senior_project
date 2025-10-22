@@ -31,15 +31,11 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
     for s in all_sections:
         model.AddExactlyOne(schedule[(p, s)] for p in all_professors)
 
-    # Distribute the sections to professors evenly
-    min_sections_per_teacher = num_sections // num_professors
-    max_sections_per_teacher = min_sections_per_teacher + (1 if num_sections % num_professors else 0)
-
-    # Equally Distribute Sections Constraint
+    # Minimum Sections Constraint
     for p in all_professors:
         assigned = [schedule[(p, s)] for s in all_sections]
-        model.Add(sum(assigned) >= min_sections_per_teacher)
-        model.Add(sum(assigned) <= max_sections_per_teacher)
+        min_num_sections = int(professor_dataframe.iloc[p,1])
+        model.Add(sum(assigned) >= min_num_sections)
 
     # Time Constraint and Location Constraint
     for p in all_professors:
@@ -82,13 +78,15 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
                 })
 
     # Statistics.
-    # print("\nStatistics")
-    # print(f"  - conflicts: {solver.num_conflicts}")
-    # print(f"  - branches : {solver.num_branches}")
-    # print(f"  - wall time: {solver.wall_time}s")
+    print("\nStatistics")
+    print(f"  - conflicts: {solver.num_conflicts}")
+    print(f"  - branches : {solver.num_branches}")
+    print(f"  - wall time: {solver.wall_time}s")
 
     # Export results
     result_df = pd.DataFrame(results)
+    print(result_df)
     result_df.to_excel(output_path, index=False)
     return output_path
 
+backend_solver_compute()
