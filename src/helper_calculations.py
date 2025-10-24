@@ -15,36 +15,33 @@ So a professor is unable to teach sections under the same list as it would break
 """
 
 
-def find_time_sections():
+def find_time_sections(_row=None, *_args, **_kwargs):
     sections_dataframe = process_csv_sections()
 
     for day in range(5):
         for hour in range(13):
-            key = str(day) + '_' + str(hour)
+            key = f"{day}_{hour}"
             conflicting_time_sections_dict[key] = []
-            conflicting_location_sections[key] = [[],[]]
+            conflicting_location_sections[key] = [[], []]
 
     for index, row in sections_dataframe.iterrows():
         row_bitstring = row["Time"]
         row_location = row["Campus"]
 
         if len(row_bitstring) == 18:
-            add_section_to_time_dictionary(row_bitstring,index)
-            add_section_to_location_dictionary(row_bitstring,index,row_location)
-
+            add_section_to_time_dictionary(row_bitstring, index)
+            add_section_to_location_dictionary(row_bitstring, index, row_location)
 
         elif len(row_bitstring) == 36:
-            add_section_to_time_dictionary(row_bitstring[0:18],index)
-            add_section_to_time_dictionary(row_bitstring[18:],index)
+            add_section_to_time_dictionary(row_bitstring[0:18], index)
+            add_section_to_time_dictionary(row_bitstring[18:], index)
 
-            add_section_to_location_dictionary(row_bitstring[0:18],index,row_location)
-            add_section_to_location_dictionary(row_bitstring[18:],index,row_location)
-        
-        else:
-            pass
+            add_section_to_location_dictionary(row_bitstring[0:18], index, row_location)
+            add_section_to_location_dictionary(row_bitstring[18:], index, row_location)
+
+        # else: do nothing
 
     conflicting_location_pairs = get_conflicting_pairs()
-    
     return conflicting_time_sections_dict, conflicting_location_pairs
 
 # Function that puts the section in its correct time container in the dictionary
