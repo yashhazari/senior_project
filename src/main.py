@@ -59,7 +59,7 @@ TEMPLATE = """
     <div class="mt-5">
       <h4>✅ Computation Complete!</h4>
       {% for table in tables %}
-      <div id="tableWrap" class="table-responsive scroll-wrap" style="max-height:70vh; overflow:auto;">{{ table|safe }}</div>
+      <div id="tableWrap" class="table-responsive scroll-wrap">{{ table|safe }}</div>
       {% endfor %}
     </div>
 
@@ -74,13 +74,13 @@ TEMPLATE = """
 
   {% if tables %}
   <script>
-    window.toggleProfessorDropdown = function(actionSelectId, profSelectId) {
+    function toggleProfessorDropdown(actionSelectId, profSelectId) {
       const action = document.getElementById(actionSelectId).value;
       const profDD = document.getElementById(profSelectId);
       if (profDD) profDD.style.display = (action === "replace") ? "block" : "none";
     }
 
-    async window.applyEdit = function(section, actionType, profSelectId) {
+    async function applyEdit(section, actionType, profSelectId) {
       const responseArea = document.getElementById("responseArea");
 
       if (!actionType) {
@@ -98,9 +98,7 @@ TEMPLATE = """
         new_professor = dd.value;
       }
 
-      let res;
-try {
-  res = await fetch("/manual_edit", {
+      const res = await fetch("/manual_edit", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({ section, actionType, new_professor })
@@ -122,34 +120,9 @@ try {
       responseArea.innerHTML = `<div class='alert alert-success'>${data.message}</div>${warnHTML}`;
     }
 
-    async window.undoEdit = function() {
-      let res;
-try { res = await fetch("/undo", {method: "POST"}); }
-catch (err) {
-  console.error("Fetch to /undo failed:", err);
-  document.getElementById("responseArea").innerHTML =
-    '<div class="alert alert-danger">Network error contacting /undo.</div>';
-  return;
-}
-if (!res.ok) {
-  const txt = await res.text().catch(()=>''); 
-  console.error("Bad response from /undo:", res.status, txt);
-  document.getElementById("responseArea").innerHTML =
-    `<div class="alert alert-danger">Undo failed (${res.status}).</div>`;
-  return;
-}
-} catch (err) {
-  console.error("Fetch to /manual_edit failed:", err);
-  responseArea.innerHTML = '<div class="alert alert-danger">Network error contacting /manual_edit.</div>';
-  return;
-}
-if (!res.ok) {
-  const txt = await res.text().catch(()=>''); 
-  console.error("Bad response from /manual_edit:", res.status, txt);
-  responseArea.innerHTML = `<div class="alert alert-danger">Edit failed (${res.status}).</div>`;
-  return;
-}
-const data = await res.json();
+    async function undoEdit() {
+      const res = await fetch("/undo", {method: "POST"});
+      const data = await res.json();
       if (data.table_html) {
         document.getElementById("tableWrap").innerHTML = data.table_html;
       }
@@ -298,7 +271,7 @@ def index():
 
 # Function to call functions for constraint solver
 # Does some set up work to adjust/use/save file paths
-@app.route('/compute', methods=['POST'])
+
 def compute():
     try:
         sections_file = request.files.get('sections_file')
@@ -339,10 +312,4 @@ def download():
 
 if __name__ == '__main__':
     app.run(debug=True)
-
-
-@app.after_request
-def add_no_cache(resp):
-    resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
-    return resp
 
