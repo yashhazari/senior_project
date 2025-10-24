@@ -59,7 +59,7 @@ TEMPLATE = """
     <div class="mt-5">
       <h4>✅ Computation Complete!</h4>
       {% for table in tables %}
-      <div id="tableWrap" class="table-responsive scroll-wrap">{{ table|safe }}</div>
+      <div id="tableWrap" class="table-responsive scroll-wrap" style="max-height:70vh; overflow:auto;">{{ table|safe }}</div>
       {% endfor %}
     </div>
 
@@ -74,13 +74,13 @@ TEMPLATE = """
 
   {% if tables %}
   <script>
-    function toggleProfessorDropdown(actionSelectId, profSelectId) {
+    window.toggleProfessorDropdown = function(actionSelectId, profSelectId) {
       const action = document.getElementById(actionSelectId).value;
       const profDD = document.getElementById(profSelectId);
       if (profDD) profDD.style.display = (action === "replace") ? "block" : "none";
     }
 
-    async function applyEdit(section, actionType, profSelectId) {
+    async window.applyEdit = function(section, actionType, profSelectId) {
       const responseArea = document.getElementById("responseArea");
 
       if (!actionType) {
@@ -98,7 +98,9 @@ TEMPLATE = """
         new_professor = dd.value;
       }
 
-      const res = await fetch("/manual_edit", {
+      let res;
+try {
+  res = await fetch("/manual_edit", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({ section, actionType, new_professor })
@@ -120,9 +122,34 @@ TEMPLATE = """
       responseArea.innerHTML = `<div class='alert alert-success'>${data.message}</div>${warnHTML}`;
     }
 
-    async function undoEdit() {
-      const res = await fetch("/undo", {method: "POST"});
-      const data = await res.json();
+    async window.undoEdit = function() {
+      let res;
+try { res = await fetch("/undo", {method: "POST"}); }
+catch (err) {
+  console.error("Fetch to /undo failed:", err);
+  document.getElementById("responseArea").innerHTML =
+    '<div class="alert alert-danger">Network error contacting /undo.</div>';
+  return;
+}
+if (!res.ok) {
+  const txt = await res.text().catch(()=>''); 
+  console.error("Bad response from /undo:", res.status, txt);
+  document.getElementById("responseArea").innerHTML =
+    `<div class="alert alert-danger">Undo failed (${res.status}).</div>`;
+  return;
+}
+} catch (err) {
+  console.error("Fetch to /manual_edit failed:", err);
+  responseArea.innerHTML = '<div class="alert alert-danger">Network error contacting /manual_edit.</div>';
+  return;
+}
+if (!res.ok) {
+  const txt = await res.text().catch(()=>''); 
+  console.error("Bad response from /manual_edit:", res.status, txt);
+  responseArea.innerHTML = `<div class="alert alert-danger">Edit failed (${res.status}).</div>`;
+  return;
+}
+const data = await res.json();
       if (data.table_html) {
         document.getElementById("tableWrap").innerHTML = data.table_html;
       }
@@ -273,43 +300,36 @@ def index():
 # Does some set up work to adjust/use/save file paths
 @app.route('/compute', methods=['POST'])
 def compute():
-    
-        try:
-            sections_file = request.files.get('sections_file')
-            prefs_file = request.files.get('prefs_file')
-            if not sections_file or not prefs_file:
-                return render_template_string(TEMPLATE, error="Please upload both files.")
-            import os, tempfile, pandas as pd
-            upload_dir = tempfile.gettempdir()
-            sections_path = os.path.join(upload_dir, sections_file.filename)
-            prefs_path = os.path.join(upload_dir, prefs_file.filename)
-            sections_file.save(sections_path)
-            prefs_file.save(prefs_path)
-        
-            # Run solver and get result file path
-            result_path = backend_solver.backend_solver_compute(
-                sections_path=sections_path,
-                prefs_path=prefs_path
-            )
-        
-            # Load result into DataFrame
-            df = pd.read_csv(result_path) if result_path.endswith(".csv") else pd.read_excel(result_path)
-        
-            # Build professor list from uploaded prefs file
-            prof_df = pd.read_csv(prefs_path) if prefs_path.endswith(".csv") else pd.read_excel(prefs_path)
-            prof_col = next((c for c in prof_df.columns if c.lower() in ["professor","instructor","instructor(s)"]), None)
-            available_profs = prof_df[prof_col].dropna().map(str).unique().tolist() if prof_col else []
-        
-            # Initialize manual edits state and render the editable table (with Action column)
-            init_manual_edits(df, available_profs)
-            table_html = render_editable_table(df)
-        
-            return render_template_string(TEMPLATE, tables=[table_html], download_link='/download')
-        except Exception as e:
-            import traceback
-            print("❌ Error during computation:", traceback.format_exc())
-            return render_template_string(TEMPLATE, error=f"❌ Error during computation: {e}")
+    try:
+        sections_file = request.files.get('sections_file')
+        prefs_file = request.files.get('prefs_file')
+        if not sections_file or not prefs_file:
+            return render_template_string(TEMPLATE, error="Please upload both files.")
+        sections_path = os.path.join(UPLOAD_FOLDER, sections_file.filename)
+        prefs_path = os.path.join(UPLOAD_FOLDER, prefs_file.filename)
+        sections_file.save(sections_path)
+        prefs_file.save(prefs_path)
+        result_path = backend_solver.backend_solver_compute(
+            sections_path=sections_path,
+            prefs_path=prefs_path,
+            output_path=RESULT_FILE
+        )
+        if not os.path.exists(result_path):
+            raise FileNotFoundError("Expected result file not found after computation.")
+        df = pd.read_csv(result_path) if result_path.endswith(".csv") else pd.read_excel(result_path)
+        table_html = df.to_html(classes="table table-bordered table-striped", index=False)
+        table_html = f'<div style="max-height:700px; overflow-y:auto;">{table_html}</div>'
+        return render_template_string(
+            TEMPLATE,
+            tables=[table_html],
+            download_link='/download'
+        )
+    except Exception as e:
+        print("❌ Error during computation:", traceback.format_exc())
+        return render_template_string(TEMPLATE, error=f"❌ Error during computation: {e}")
 
+
+# Download function
 @app.route('/download')
 def download():
     if os.path.exists(RESULT_FILE):
@@ -321,7 +341,8 @@ if __name__ == '__main__':
     app.run(debug=True)
 
 
-@app.route('/undo', methods=['POST'])
-def undo_route():
-    return undo_view()
+@app.after_request
+def add_no_cache(resp):
+    resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return resp
 
