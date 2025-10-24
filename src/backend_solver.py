@@ -15,7 +15,7 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
     all_sections = range(num_sections)
     all_professors = range(num_professors)
 
-    conflicting_time_sections_dict = find_time_sections()
+    conflicting_time_sections_dict, conflicting_location_pairs = find_time_sections(section_dataframe)
 
     # Creates the model
     model = cp_model.CpModel()
