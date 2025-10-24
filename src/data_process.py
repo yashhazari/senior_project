@@ -18,7 +18,7 @@ def process_csv_sections(file_path=None):
     dataframe = dataframe[~mask_of_unassigned_sections]
     # Get rid of columns that won't help the solver (drop only if present)
     drop_cols = [
-        "Crn", "Camp Code", "Start/End", "Session", "Sched type", "Limit",
+        "Crn", "Start/End", "Session", "Sched type", "Limit",
         "Wait Cap", "Wait Cnt", "Instructor(s)", "Notes", "Seats Available", "Enrolled"
     ]
     for col in drop_cols:
@@ -75,12 +75,13 @@ Custom case function to determine the campus of the section.
 Used as a custom function for the apply function when creating the "Campus" column.
 """
 def calculate_campus(row):
-    if "MAK" in row["Building/Room"]:
-        return "Allendale"
 
-    elif "ONLINE ASYNCH" in row["Building/Room"] or "OL" in row["Inst Type"]:
+    if "ONLINE ASYNCH" in row["Building/Room"] or "OL" in row["Inst Type"]:
         return "No Location"
 
+    elif row["Camp Code"] == "ALL":
+        return "Allendale"
+    
     else:
         return "Grand Rapids"
 
@@ -181,4 +182,3 @@ def print_professor_dataframe():
     pd.set_option('display.width', 1000)
     pd.set_option('display.max_colwidth', None)
     print(process_csv_professors())
-
