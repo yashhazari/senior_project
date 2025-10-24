@@ -7,12 +7,13 @@ import backend_solver
 import data_process
 import helper_calculations
 
+from manual_edits import init_manual_edits, render_editable_table, manual_edit, undo
+
 app = Flask(__name__)
 
 UPLOAD_FOLDER = tempfile.mkdtemp()
 RESULT_FILE = os.path.join(UPLOAD_FOLDER, "result_output.xlsx")
 
-# HTML Template
 TEMPLATE = """
 <!DOCTYPE html>
 <html lang="en">
@@ -23,13 +24,16 @@ TEMPLATE = """
     rel="stylesheet"
     href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"
   />
+  <style>
+    .scroll-wrap { max-height: 700px; overflow-y: auto; }
+  </style>
 </head>
 <body class="bg-light">
   <div class="container py-5">
     <h2 class="mb-4 text-center">Course Assignment Solver</h2>
 
     <form
-      action="/compute"
+      action="{{ url_for('compute') }}"
       method="post"
       enctype="multipart/form-data"
       class="border p-4 rounded bg-white shadow-sm"
@@ -55,15 +59,78 @@ TEMPLATE = """
     <div class="mt-5">
       <h4>✅ Computation Complete!</h4>
       {% for table in tables %}
-      <div class="table-responsive">{{ table|safe }}</div>
+      <div id="tableWrap" class="table-responsive scroll-wrap">{{ table|safe }}</div>
       {% endfor %}
     </div>
 
-    <div class="mt-3">
+    <div class="mt-3 d-flex gap-2">
       <a href="{{ download_link }}" class="btn btn-success">Download Result File</a>
+      <button type="button" class="btn btn-secondary" onclick="undoEdit()">Undo Last Edit</button>
     </div>
+
+    <div id="responseArea" class="mt-3"></div>
     {% endif %}
   </div>
+
+  {% if tables %}
+  <script>
+    function toggleProfessorDropdown(actionSelectId, profSelectId) {
+      const action = document.getElementById(actionSelectId).value;
+      const profDD = document.getElementById(profSelectId);
+      if (profDD) profDD.style.display = (action === "replace") ? "block" : "none";
+    }
+
+    async function applyEdit(section, actionType, profSelectId) {
+      const responseArea = document.getElementById("responseArea");
+
+      if (!actionType) {
+        responseArea.innerHTML = '<div class="alert alert-danger">Please choose an action.</div>';
+        return;
+      }
+
+      let new_professor = "";
+      if (actionType === "replace") {
+        const dd = document.getElementById(profSelectId);
+        if (!dd || !dd.value) {
+          responseArea.innerHTML = '<div class="alert alert-danger">Please select a professor before applying.</div>';
+          return;
+        }
+        new_professor = dd.value;
+      }
+
+      const res = await fetch("/manual_edit", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ section, actionType, new_professor })
+      });
+
+      const data = await res.json();
+      if (data.error) {
+        responseArea.innerHTML = `<div class='alert alert-danger'>${data.error}</div>`;
+        return;
+      }
+
+      // Replace only the table markup so we keep scroll & handlers
+      document.getElementById("tableWrap").innerHTML = data.table_html;
+
+      let warnHTML = "";
+      if (data.warnings && data.warnings.length > 0) {
+        warnHTML = "<ul>" + data.warnings.map(w => `<li>${w}</li>`).join("") + "</ul>";
+      }
+      responseArea.innerHTML = `<div class='alert alert-success'>${data.message}</div>${warnHTML}`;
+    }
+
+    async function undoEdit() {
+      const res = await fetch("/undo", {method: "POST"});
+      const data = await res.json();
+      if (data.table_html) {
+        document.getElementById("tableWrap").innerHTML = data.table_html;
+      }
+      document.getElementById("responseArea").innerHTML =
+        `<div class='alert alert-info'>${data.message}</div>`;
+    }
+  </script>
+  {% endif %}
 </body>
 </html>
 """
@@ -74,9 +141,8 @@ def index():
     return render_template_string(TEMPLATE)
 
 
-# Function to call functions for constraint solver
-# Does some set up work to adjust/use/save file paths
-
+@app.route('/compute', methods=['POST'])
+@app.route('/compute/', methods=['POST'])
 def compute():
     try:
         sections_file = request.files.get('sections_file')
@@ -87,6 +153,7 @@ def compute():
         prefs_path = os.path.join(UPLOAD_FOLDER, prefs_file.filename)
         sections_file.save(sections_path)
         prefs_file.save(prefs_path)
+
         result_path = backend_solver.backend_solver_compute(
             sections_path=sections_path,
             prefs_path=prefs_path,
@@ -94,9 +161,16 @@ def compute():
         )
         if not os.path.exists(result_path):
             raise FileNotFoundError("Expected result file not found after computation.")
+
         df = pd.read_csv(result_path) if result_path.endswith(".csv") else pd.read_excel(result_path)
-        table_html = df.to_html(classes="table table-bordered table-striped", index=False)
-        table_html = f'<div style="max-height:700px; overflow-y:auto;">{table_html}</div>'
+
+        prof_df = pd.read_csv(prefs_path) if prefs_path.endswith(".csv") else pd.read_excel(prefs_path)
+        prof_col = next((c for c in prof_df.columns if c.lower() in ["name", "professor name", "instructor", "instructor(s)"]), None)
+        available_profs = prof_df[prof_col].dropna().map(str).unique().tolist() if prof_col else []
+
+        init_manual_edits(df, available_profs)
+        table_html = render_editable_table(df)
+
         return render_template_string(
             TEMPLATE,
             tables=[table_html],
@@ -107,12 +181,15 @@ def compute():
         return render_template_string(TEMPLATE, error=f"❌ Error during computation: {e}")
 
 
-# Download function
 @app.route('/download')
 def download():
     if os.path.exists(RESULT_FILE):
         return send_file(RESULT_FILE, as_attachment=True)
     return "No result file available", 404
+
+
+app.add_url_rule("/manual_edit", view_func=manual_edit, methods=["POST"])
+app.add_url_rule("/undo", view_func=undo, methods=["POST"])
 
 
 if __name__ == '__main__':
