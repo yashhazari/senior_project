@@ -1,10 +1,9 @@
-import os
 import pandas as pd
 import re
 
 
 def process_csv_sections(file_path=None):
-    path = file_path or os.path.join(BASE_DIR, "csv_files", "sections.csv")
+    path = file_path or "src/csv_files/sections.csv"
     dataframe = pd.read_csv(path)
     # Get rid of duplicate classes
     dataframe.drop_duplicates(inplace=True)
@@ -61,7 +60,7 @@ def process_csv_professors(file_path=None):
     Processes the teaching preferences csv for the list of professors and number of sections they'll teach
     If a file path is provided, use it; otherwise fall back to 'src/csv_files/teaching_prefs.csv'.
     """
-    path = file_path or os.path.join(BASE_DIR, "csv_files", "teaching_prefs.csv")
+    path = file_path or "src/csv_files/teaching_prefs.csv"
     dataframe = pd.read_csv(path)
 
     # Get rid of professors who are not teaching any sections
