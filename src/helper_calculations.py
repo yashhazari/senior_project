@@ -16,7 +16,7 @@ So a professor is unable to teach sections under the same list as it would break
 
 
 def find_time_sections(sections_dataframe):
-for day in range(5):
+    for day in range(5):
         for hour in range(13):
             key = str(day) + '_' + str(hour)
             conflicting_time_sections_dict[key] = []
@@ -120,4 +120,3 @@ def get_conflicting_pairs():
                                   for y in conflicting_location_sections[key][1]}
 
     return conflicting_location_pairs
-
