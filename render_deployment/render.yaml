@@ -5,7 +5,7 @@ services:
     plan: free
     region: oregon
     buildCommand: pip install -r render_deployment/requirements.txt
-    startCommand: gunicorn src.main:app --chdir src --bind 0.0.0.0:${PORT} --workers 2 --threads 8 --timeout 120
+    startCommand: gunicorn src.main:app --chdir src --bind 0.0.0.0:${PORT} --workers 1 --threads 8 --timeout 120
     autoDeploy: true
     envVars:
       - key: PYTHON_VERSION
