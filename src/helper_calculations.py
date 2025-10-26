@@ -1,5 +1,6 @@
 from data_process import *
 import pandas as pd
+import bisect
 
 # Dictionary of sections that conflict with eachother based on their time
 conflicting_time_sections_dict = {}
@@ -120,3 +121,27 @@ def get_conflicting_pairs():
                                   for y in conflicting_location_sections[key][1]}
 
     return conflicting_location_pairs
+
+
+def create_prof_preference_matrix(section_dataframe, professor_dataframe):
+    section_list = section_dataframe["Course_Num"].tolist()
+    prof_pref_list = professor_dataframe["possible_courses"].tolist()
+
+    pref_list = [preferences.split(',') for preferences in prof_pref_list]
+
+    pref_matrix = [[0] * len(section_list) for x in range(len(prof_pref_list))]
+
+    section_dict = {section: [] for section in section_list}
+    for section_index in range(len(section_list)):
+        section_dict[section_list[section_index]].append(section_index)
+    
+
+    for prof_index in range(len(pref_list)):
+        for preference in pref_list[prof_index]:
+            if preference in section_dict:
+                location_list = section_dict[preference]
+                for location in location_list:
+                    # print(f"{professor_dataframe.iloc[prof_index,0]} wants class {preference} at index {location}")
+                    pref_matrix[prof_index][location] = 1
+            
+    return pref_matrix
