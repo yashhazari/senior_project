@@ -1,4 +1,4 @@
-from flask import Flask, render_template_string, request, send_file
+from flask import Flask, render_template_string, request, send_file, url_for
 import os
 import pandas as pd
 import tempfile
@@ -6,7 +6,6 @@ import traceback
 import backend_solver
 import data_process
 import helper_calculations
-
 from manual_edits import init_manual_edits, render_editable_table, manual_edit, undo
 
 app = Flask(__name__)
@@ -110,25 +109,40 @@ TEMPLATE = """
         return;
       }
 
-      // Replace only the table markup so we keep scroll & handlers
       document.getElementById("tableWrap").innerHTML = data.table_html;
 
       let warnHTML = "";
       if (data.warnings && data.warnings.length > 0) {
-        warnHTML = "<ul>" + data.warnings.map(w => `<li>${w}</li>`).join("") + "</ul>";
+        warnHTML = "<div class='alert alert-warning mt-3'><strong>Warnings:</strong><ul>" +
+                   data.warnings.map(w => `<li>${w}</li>`).join("") +
+                   "</ul></div>";
       }
-      responseArea.innerHTML = `<div class='alert alert-success'>${data.message}</div>${warnHTML}`;
+
+      responseArea.innerHTML =
+        `<div class='alert alert-success'>${data.message}</div>${warnHTML}`;
     }
 
     async function undoEdit() {
-      const res = await fetch("/undo", {method: "POST"});
-      const data = await res.json();
-      if (data.table_html) {
-        document.getElementById("tableWrap").innerHTML = data.table_html;
-      }
-      document.getElementById("responseArea").innerHTML =
-        `<div class='alert alert-info'>${data.message}</div>`;
-    }
+  const res = await fetch("/undo", { method: "POST" });
+  const data = await res.json();
+
+  // Update table with restored version
+  if (data.table_html) {
+    document.getElementById("tableWrap").innerHTML = data.table_html;
+  }
+
+  // ✅ Re-display all current warnings
+  let warnHTML = "";
+  if (data.warnings && data.warnings.length > 0) {
+    warnHTML = "<div class='alert alert-warning mt-3'><strong>Warnings:</strong><ul>" +
+               data.warnings.map(w => `<li>${w}</li>`).join("") +
+               "</ul></div>";
+  }
+
+  document.getElementById("responseArea").innerHTML =
+    `<div class='alert alert-info'>${data.message}</div>${warnHTML}`;
+}
+
   </script>
   {% endif %}
 </body>
@@ -149,6 +163,7 @@ def compute():
         prefs_file = request.files.get('prefs_file')
         if not sections_file or not prefs_file:
             return render_template_string(TEMPLATE, error="Please upload both files.")
+
         sections_path = os.path.join(UPLOAD_FOLDER, sections_file.filename)
         prefs_path = os.path.join(UPLOAD_FOLDER, prefs_file.filename)
         sections_file.save(sections_path)
@@ -163,12 +178,14 @@ def compute():
             raise FileNotFoundError("Expected result file not found after computation.")
 
         df = pd.read_csv(result_path) if result_path.endswith(".csv") else pd.read_excel(result_path)
-
         prof_df = pd.read_csv(prefs_path) if prefs_path.endswith(".csv") else pd.read_excel(prefs_path)
         prof_col = next((c for c in prof_df.columns if c.lower() in ["name", "professor name", "instructor", "instructor(s)"]), None)
         available_profs = prof_df[prof_col].dropna().map(str).unique().tolist() if prof_col else []
 
-        init_manual_edits(df, available_profs)
+        sections_meta_df = data_process.process_csv_sections(sections_path)
+
+        init_manual_edits(df, available_profs, sections_meta_df)
+
         table_html = render_editable_table(df)
 
         return render_template_string(
@@ -190,7 +207,6 @@ def download():
 
 app.add_url_rule("/manual_edit", view_func=manual_edit, methods=["POST"])
 app.add_url_rule("/undo", view_func=undo, methods=["POST"])
-
 
 if __name__ == '__main__':
     app.run(debug=True)
