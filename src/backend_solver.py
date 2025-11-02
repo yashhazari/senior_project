@@ -101,6 +101,5 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
 
 
 if __name__ == "__main__":
-    backend_solver_compute()
     pass
 

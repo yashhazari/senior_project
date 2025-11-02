@@ -137,11 +137,16 @@ def create_prof_preference_matrix(section_dataframe, professor_dataframe):
     
 
     for prof_index in range(len(pref_list)):
-        for preference in pref_list[prof_index]:
+        for preference_index,preference in enumerate(pref_list[prof_index]):
             if preference in section_dict:
                 location_list = section_dict[preference]
+
+                # Calculation of reward value based on priority of preferred class
+                num_prof_pref = len(pref_list[prof_index])
+                reward_value = (num_prof_pref - preference_index) / num_prof_pref
+
                 for location in location_list:
                     # print(f"{professor_dataframe.iloc[prof_index,0]} wants class {preference} at index {location}")
-                    pref_matrix[prof_index][location] = 1
+                    pref_matrix[prof_index][location] = reward_value
             
     return pref_matrix
