@@ -50,6 +50,9 @@ def process_csv_sections(file_path=None):
     """
     dataframe["Campus"] = dataframe.apply(calculate_campus, axis=1)
 
+    # Get the course number of the course without the section
+    dataframe["Course_Num"] = "CIS" + dataframe["Course and Section"].str[0:3]
+
     dataframe = dataframe.reset_index(drop=True)
 
     return dataframe
@@ -65,6 +68,9 @@ def process_csv_professors(file_path=None):
 
     # Get rid of professors who are not teaching any sections
     dataframe = dataframe[dataframe['max_sections'] != 0].reset_index(drop=True)
+
+    # Get rid of spaces in teacher preferences for easier conversion to list
+    dataframe["possible_courses"] = dataframe["possible_courses"].str.replace(" ", "")
 
     return dataframe
 

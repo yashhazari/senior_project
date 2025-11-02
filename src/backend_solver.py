@@ -1,7 +1,7 @@
 import pandas as pd
 from ortools.sat.python import cp_model
 from data_process import process_csv_sections, process_csv_professors
-from helper_calculations import find_time_sections
+from helper_calculations import find_time_sections, create_prof_preference_matrix
 
 
 def backend_solver_compute(sections_path=None, prefs_path=None, output_path="result_output.xlsx"):
@@ -16,6 +16,9 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
     all_professors = range(num_professors)
 
     conflicting_time_sections_dict, conflicting_location_pairs = find_time_sections(section_dataframe)
+
+    pref_matrix = create_prof_preference_matrix(section_dataframe, professor_dataframe)
+
 
     # Creates the model
     model = cp_model.CpModel()
@@ -46,6 +49,14 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
         for conflicting_pair in conflicting_location_pairs:
             model.AddAtMostOne([schedule[(p,conflicting_pair[0])], schedule[(p,conflicting_pair[1])]])
 
+
+    model.maximize(
+        sum(
+            pref_matrix[p][s] * schedule[(p, s)]
+            for p in all_professors
+            for s in all_sections
+        )
+    )
 
     # Creates the solver and solve.
     solver = cp_model.CpSolver()
@@ -90,6 +101,5 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
 
 
 if __name__ == "__main__":
-    # Optional: Run manual tests here
     pass
 
