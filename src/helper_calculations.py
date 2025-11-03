@@ -121,32 +121,48 @@ def get_conflicting_pairs():
                                   for y in conflicting_location_sections[key][1]}
 
     return conflicting_location_pairs
-
-
 def create_prof_preference_matrix(section_dataframe, professor_dataframe):
-    section_list = section_dataframe["Course_Num"].tolist()
-    prof_pref_list = professor_dataframe["possible_courses"].tolist()
+    """
+    Build a weighted matrix [professor][section] based on course preferences.
+    Matches numeric course identifiers like 'CIS 263' ↔ '263 - 01'.
+    """
 
-    pref_list = [preferences.split(',') for preferences in prof_pref_list]
+    # Detect the section identifier column dynamically
+    possible_section_cols = ["Course_Num", "Course and Section", "Section", "Course", "course_and_section"]
+    section_col = next((c for c in possible_section_cols if c in section_dataframe.columns), None)
+    if section_col is None:
+        raise KeyError(f"No course identifier column found. Columns: {list(section_dataframe.columns)}")
 
-    pref_matrix = [[0] * len(section_list) for x in range(len(prof_pref_list))]
+    # Extract and normalize section identifiers
+    def normalize_course(value):
+        """Keep only digits (e.g. 'CIS 263' -> '263', '150 - 01' -> '150')."""
+        value = str(value).upper()
+        digits = "".join(ch for ch in value if ch.isdigit())
+        return digits[:3] if len(digits) >= 3 else digits  # Only use the first 3 digits (course number)
 
-    section_dict = {section: [] for section in section_list}
-    for section_index in range(len(section_list)):
-        section_dict[section_list[section_index]].append(section_index)
-    
+    section_list = section_dataframe[section_col].astype(str).tolist()
+    section_norms = [normalize_course(v) for v in section_list]
 
-    for prof_index in range(len(pref_list)):
-        for preference_index,preference in enumerate(pref_list[prof_index]):
-            if preference in section_dict:
-                location_list = section_dict[preference]
+    # Extract professor preferences and normalize
+    if "possible_courses" not in professor_dataframe.columns:
+        raise KeyError(f"'possible_courses' column not found in professor preferences file. Columns: {list(professor_dataframe.columns)}")
 
-                # Calculation of reward value based on priority of preferred class
-                num_prof_pref = len(pref_list[prof_index])
-                reward_value = (num_prof_pref - preference_index) / num_prof_pref
+    prof_pref_list = professor_dataframe["possible_courses"].astype(str).tolist()
+    pref_list = [prefs.split(",") for prefs in prof_pref_list]
 
-                for location in location_list:
-                    # print(f"{professor_dataframe.iloc[prof_index,0]} wants class {preference} at index {location}")
-                    pref_matrix[prof_index][location] = reward_value
-            
+    # Initialize matrix
+    pref_matrix = [[0] * len(section_list) for _ in range(len(prof_pref_list))]
+
+    # Build preference matrix with priority weighting
+    for prof_index, preferences in enumerate(pref_list):
+        total = len(preferences)
+        for pref_index, pref in enumerate(preferences):
+            pref_norm = normalize_course(pref)
+            for section_index, sect_norm in enumerate(section_norms):
+                if pref_norm and pref_norm == sect_norm:
+                    # Higher priority courses get higher scores
+                    reward_value = (total - pref_index) / total
+                    pref_matrix[prof_index][section_index] = reward_value
+
     return pref_matrix
+

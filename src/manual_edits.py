@@ -3,24 +3,35 @@ import pandas as pd
 
 _current_df = None
 _edit_history = []
+_initial_state = None
 _available_profs = []
 _sections_meta = None
+_max_sections_by_prof = {}
 
 
-def init_manual_edits(df: pd.DataFrame, professor_names, sections_meta_df=None):
-    """
-    Initialize the edit system.
-    - df: result table with columns ["Section", "Assigned Professor"]
-    - professor_names: list/iterable of professor names for the Replace dropdown
-    - sections_meta_df: processed sections (from process_csv_sections) with bitstring "Time"
-    """
-    global _current_df, _edit_history, _available_profs, _sections_meta
+
+def init_manual_edits(df: pd.DataFrame, professor_names, sections_meta_df=None, prefs_df=None):
+    """Initialize editing environment, reset undo stacks, and store an initial clean baseline."""
+    global _current_df, _edit_history, _initial_state, _available_profs, _sections_meta, _max_sections_by_prof
+
     _current_df = df.copy()
     _edit_history = []
+    _initial_state = df.copy()
+
     _available_profs = sorted({str(n).strip() for n in professor_names if str(n).strip()})
+    _max_sections_by_prof = {}
+
+    if prefs_df is not None and "max_sections" in prefs_df.columns:
+        for _, row in prefs_df.iterrows():
+            name = str(row.get("name") or row.get("Name") or row.get("Professor") or "").strip()
+            if name:
+                try:
+                    _max_sections_by_prof[name] = int(row["max_sections"])
+                except Exception:
+                    continue
+
     if sections_meta_df is not None and not sections_meta_df.empty:
         meta = sections_meta_df.copy()
-        # Normalize a lowercase key for joins
         meta["key"] = meta["Course and Section"].astype(str).str.strip().str.lower()
         meta["Campus"] = meta["Campus"].astype(str).str.strip()
         meta["Time"] = meta["Time"].astype(str).str.strip()
@@ -30,9 +41,7 @@ def init_manual_edits(df: pd.DataFrame, professor_names, sections_meta_df=None):
 
 
 def render_editable_table(df: pd.DataFrame) -> str:
-    """
-    Render the schedule table with per-row "Remove/Adjunct/Replace" and Apply Change button.
-    """
+    """Render table with per-row dropdowns for edits."""
     cols = list(df.columns)
     preferred = [c for c in ["Section", "Assigned Professor"] if c in cols]
     rest = [c for c in cols if c not in preferred]
@@ -48,12 +57,12 @@ def render_editable_table(df: pd.DataFrame) -> str:
         action_id = f"action_{i}"
         prof_id = f"prof_{i}"
         prof_opts = "".join(f"<option value='{p}'>{p}</option>" for p in _available_profs)
-
         html += f"""
         <tr>{cells}
           <td>
             <div class="d-flex flex-column gap-1">
-              <select id="{action_id}" class="form-select form-select-sm" onchange="toggleProfessorDropdown('{action_id}', '{prof_id}')">
+              <select id="{action_id}" class="form-select form-select-sm"
+                      onchange="toggleProfessorDropdown('{action_id}', '{prof_id}')">
                 <option value="">-- Choose Action --</option>
                 <option value="remove">Remove Professor</option>
                 <option value="adjunct">Replace with ADJUNCT</option>
@@ -71,19 +80,15 @@ def render_editable_table(df: pd.DataFrame) -> str:
           </td>
         </tr>
         """
-
     html += "</tbody></table>"
     return html
 
 
 def manual_edit():
-    """
-    POST JSON: {section, actionType, new_professor?}
-    Updates the in-memory DF, recomputes warnings, returns HTML + warnings.
-    """
+    """Apply edit and push the previous state for undo."""
     global _current_df, _edit_history
     if _current_df is None:
-        return jsonify({"error": "No schedule is loaded yet."}), 400
+        return jsonify({"error": "No schedule loaded."}), 400
 
     data = request.get_json(force=True, silent=True) or {}
     section = (data.get("section") or "").strip()
@@ -95,11 +100,12 @@ def manual_edit():
     if action not in {"remove", "adjunct", "replace"}:
         return jsonify({"error": "Invalid action."}), 400
 
-    mask = (_current_df["Section"] == section)
+    _edit_history.append(_current_df.copy())
+
+    mask = _current_df["Section"].astype(str).str.strip().str.lower() == section.lower()
     if not mask.any():
         return jsonify({"error": f"Section '{section}' not found."}), 404
 
-    _edit_history.append(_current_df.copy())
     old_prof = _current_df.loc[mask, "Assigned Professor"].iloc[0]
 
     if action == "remove":
@@ -115,134 +121,158 @@ def manual_edit():
         msg = f"Replaced professor for '{section}' with '{new_prof}'."
 
     warnings = _check_constraints(_current_df)
-    table_html = render_editable_table(_current_df)
-    return jsonify({"message": msg, "warnings": warnings, "table_html": table_html})
+    return jsonify({
+        "message": msg,
+        "warnings": warnings,
+        "table_html": render_editable_table(_current_df)
+    })
 
 
 def undo():
-    """Undo most recent edit."""
+    """Undo one edit at a time — supports multiple sequential undos."""
     global _current_df, _edit_history
     if not _edit_history:
         return jsonify({
-            "message": "No edits to undo.",
-            "table_html": render_editable_table(_current_df) if _current_df is not None else ""
+            "message": "No more edits to undo.",
+            "warnings": _check_constraints(_current_df),
+            "table_html": render_editable_table(_current_df)
         })
+
     _current_df = _edit_history.pop()
+    warnings = _check_constraints(_current_df)
     return jsonify({
-        "message": "Last edit undone successfully.",
+        "message": "Undo successful.",
+        "warnings": warnings,
+        "table_html": render_editable_table(_current_df)
+    })
+
+
+def undo_to_initial():
+    """Undo all edits and revert to the very first uploaded clean slate."""
+    global _current_df, _initial_state, _edit_history
+    if _initial_state is None:
+        return jsonify({
+            "message": "No initial slate found.",
+            "warnings": _check_constraints(_current_df),
+            "table_html": render_editable_table(_current_df)
+        })
+
+    _current_df = _initial_state.copy()
+    _edit_history.clear()
+    return jsonify({
+        "message": "Reverted to initial slate (upload baseline).",
+        "warnings": [],
         "table_html": render_editable_table(_current_df)
     })
 
 
 def _bit_segments(bitstring: str):
-    """
-    Split a bitstring into 18-bit segments (5 day bits + 13 hour bits).
-    Returns list of tuples: [(day_mask_int, hour_mask_int), ...]
-    """
     if not isinstance(bitstring, str):
         return []
     bitstring = bitstring.strip()
     if bitstring == "-" or len(bitstring) < 18:
         return []
-
     segs = []
     for start in range(0, len(bitstring), 18):
         seg = bitstring[start:start+18]
         if len(seg) < 18:
             continue
-        days_bits = seg[:5]
-        hours_bits = seg[5:18]
         try:
-            day_mask = int(days_bits, 2)
-            hour_mask = int(hours_bits, 2)
+            day_mask = int(seg[:5], 2)
+            hour_mask = int(seg[5:18], 2)
+            segs.append((day_mask, hour_mask))
         except ValueError:
             continue
-        segs.append((day_mask, hour_mask))
     return segs
 
 
 def _segments_overlap(segs1, segs2):
-    """
-    True if any segment pair overlaps: (days intersect) AND (hours intersect).
-    """
     for d1, h1 in segs1:
         for d2, h2 in segs2:
-            if (d1 & d2) != 0 and (h1 & h2) != 0:
+            if (d1 & d2) and (h1 & h2):
                 return True
     return False
 
 
 def _check_constraints(df: pd.DataFrame):
-    """
-    Checks:
-      - Duplicate section assigned to same professor twice
-      - Unassigned sections
-      - Time conflicts (bitstring overlap on same days & hours)
-      - Location conflicts (different campuses + overlapping time)
-    Uses _sections_meta for "Time" (bitstring) & "Campus".
-    """
     warns = []
     seen = set()
-
-    if "Assigned Professor" not in df.columns or "Section" not in df.columns:
-        return warns
+    if df is None or df.empty:
+        return _rank_warnings([])
 
     dupes = df[df.duplicated(subset=["Assigned Professor", "Section"], keep=False)]
     for _, r in dupes.iterrows():
-        key = (r["Assigned Professor"].strip().lower(), "duplicate", r["Section"].strip().lower())
+        key = (r["Assigned Professor"], r["Section"])
         if key not in seen:
-            warns.append(f"⚠️ Duplicate: {r['Assigned Professor']} teaching {r['Section']} twice.")
+            warns.append(("low", f"Duplicate: {r['Assigned Professor']} teaching {r['Section']} twice."))
             seen.add(key)
 
     unassigned = df[df["Assigned Professor"].isin(["", "UNASSIGNED", None])]
     for _, r in unassigned.iterrows():
-        key = ("unassigned", r["Section"].strip().lower())
+        key = ("unassigned", r["Section"])
         if key not in seen:
-            warns.append(f"⚠️ No professor assigned for {r['Section']}.")
+            warns.append(("low", f"No professor assigned for {r['Section']}."))
             seen.add(key)
 
-    if _sections_meta is None or _sections_meta.empty:
-        return warns
+    if _max_sections_by_prof:
+        counts = df["Assigned Professor"].value_counts()
+        for prof, count in counts.items():
+            if prof in ["", "UNASSIGNED", "ADJUNCT"]:
+                continue
+            limit = _max_sections_by_prof.get(prof)
+            if limit and count > limit:
+                warns.append(("medium", f"Overload: {prof} assigned {count} sections (max {limit})."))
 
-    for prof in df["Assigned Professor"].unique():
-        if prof in ["", "UNASSIGNED", "ADJUNCT"]:
-            continue
+    if _sections_meta is not None and not _sections_meta.empty:
+        for prof in df["Assigned Professor"].unique():
+            if prof in ["", "UNASSIGNED", "ADJUNCT"]:
+                continue
+            sec_keys = [str(s).strip().lower() for s in df[df["Assigned Professor"] == prof]["Section"].tolist()]
+            meta = _sections_meta[_sections_meta["key"].isin(sec_keys)].drop_duplicates("key")
+            rows = meta.to_dict("records")
+            for i in range(len(rows)):
+                for j in range(i+1, len(rows)):
+                    r1, r2 = rows[i], rows[j]
+                    s1, s2 = r1["Course and Section"], r2["Course and Section"]
+                    campus1, campus2 = r1.get("Campus", ""), r2.get("Campus", "")
+                    segs1, segs2 = _bit_segments(r1.get("Time", "")), _bit_segments(r2.get("Time", ""))
+                    if not segs1 or not segs2:
+                        continue
+                    if _segments_overlap(segs1, segs2):
+                        warns.append(("high", f"Time conflict: {prof} has overlapping classes ({s1} & {s2})."))
+                        if campus1 and campus2 and campus1 != campus2:
+                            warns.append(("high", f"Location conflict: {prof} has {s1} ({campus1}) and {s2} ({campus2}) overlapping."))
 
-        sec_keys = [str(s).strip().lower() for s in df[df["Assigned Professor"] == prof]["Section"].tolist()]
-        meta = _sections_meta[_sections_meta["key"].isin(sec_keys)].drop_duplicates(subset=["key"])
-        rows = meta.to_dict("records")
+    return _rank_warnings(warns)
 
-        for i in range(len(rows)):
-            for j in range(i + 1, len(rows)):
-                r1, r2 = rows[i], rows[j]
-                s1 = r1["Course and Section"]
-                s2 = r2["Course and Section"]
-                campus1 = r1.get("Campus", "")
-                campus2 = r2.get("Campus", "")
-                t1 = r1.get("Time", "")
-                t2 = r2.get("Time", "")
+def _rank_warnings(warns):
+    """Group warnings into ranked categories with strong visual separation."""
+    ranked = {"high": [], "medium": [], "low": []}
+    for level, text in warns:
+        ranked[level].append(text)
 
-                segs1 = _bit_segments(t1)
-                segs2 = _bit_segments(t2)
-                if not segs1 or not segs2:
-                    continue
+    output = []
 
-                if _segments_overlap(segs1, segs2):
-                    pair = tuple(sorted([s1, s2]))
-                    # Time conflict (same campus OR no campus info)
-                    key_time = (prof.strip().lower(), "time", *pair)
-                    if key_time not in seen:
-                        warns.append(f"⚠️ Time conflict: {prof} has overlapping classes ({pair[0]} & {pair[1]}).")
-                        seen.add(key_time)
+    if ranked["high"]:
+        output.append(
+            "<div class='alert alert-danger border-4 border-danger shadow-sm p-3 mb-4'>"
+            "<h4 class='fw-bold text-danger-emphasis'> Critical Conflicts — Must Fix Immediately</h4><hr>"
+            "<ul class='mb-0'>" + "".join(f"<li><strong>{w}</strong></li>" for w in ranked["high"]) + "</ul></div>"
+        )
 
-                    # Location conflict (different campuses)
-                    if campus1 and campus2 and campus1 != campus2:
-                        key_loc = (prof.strip().lower(), "location", *pair)
-                        if key_loc not in seen:
-                            warns.append(
-                                f"⚠️ Location conflict: {prof} has {pair[0]} ({campus1}) and {pair[1]} ({campus2}) overlapping in time."
-                            )
-                            seen.add(key_loc)
+    if ranked["medium"]:
+        output.append(
+            "<div class='alert alert-warning border-3 border-warning-subtle shadow-sm p-3 mb-3'>"
+            "<h5 class='fw-bold text-warning-emphasis'> Medium Priority — Workload / Overload</h5><hr>"
+            "<ul class='mb-0'>" + "".join(f"<li>{w}</li>" for w in ranked["medium"]) + "</ul></div>"
+        )
 
-    return warns
+    if ranked["low"]:
+        output.append(
+            "<div class='alert alert-info border-2 border-info-subtle shadow-sm p-3'>"
+            "<h6 class='fw-bold text-info-emphasis'> Low Priority — Minor or Informational</h6><hr>"
+            "<ul class='mb-0'>" + "".join(f"<li>{w}</li>" for w in ranked["low"]) + "</ul></div>"
+        )
+
+    return output
 

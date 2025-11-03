@@ -6,13 +6,14 @@ import traceback
 import backend_solver
 import data_process
 import helper_calculations
-from manual_edits import init_manual_edits, render_editable_table, manual_edit, undo
+from manual_edits import init_manual_edits, render_editable_table, manual_edit, undo, undo_to_initial
 
 app = Flask(__name__)
 
 UPLOAD_FOLDER = tempfile.mkdtemp()
 RESULT_FILE = os.path.join(UPLOAD_FOLDER, "result_output.xlsx")
 
+# ---------------- HTML TEMPLATE ----------------
 TEMPLATE = """
 <!DOCTYPE html>
 <html lang="en">
@@ -31,6 +32,7 @@ TEMPLATE = """
   <div class="container py-5">
     <h2 class="mb-4 text-center">Course Assignment Solver</h2>
 
+    <!-- Upload Form -->
     <form
       action="{{ url_for('compute') }}"
       method="post"
@@ -51,20 +53,21 @@ TEMPLATE = """
     </form>
 
     {% if error %}
-    <div class="alert alert-danger mt-4">{{ error }}</div>
+      <div class="alert alert-danger mt-4">{{ error }}</div>
     {% endif %}
 
     {% if tables %}
     <div class="mt-5">
       <h4>✅ Computation Complete!</h4>
       {% for table in tables %}
-      <div id="tableWrap" class="table-responsive scroll-wrap">{{ table|safe }}</div>
+        <div id="tableWrap" class="table-responsive scroll-wrap">{{ table|safe }}</div>
       {% endfor %}
     </div>
 
-    <div class="mt-3 d-flex gap-2">
+    <div class="mt-3 d-flex flex-wrap gap-2">
       <a href="{{ download_link }}" class="btn btn-success">Download Result File</a>
       <button type="button" class="btn btn-secondary" onclick="undoEdit()">Undo Last Edit</button>
+      <button type="button" class="btn btn-danger" onclick="undoToInitial()">Undo to Initial Slate</button>
     </div>
 
     <div id="responseArea" class="mt-3"></div>
@@ -81,7 +84,6 @@ TEMPLATE = """
 
     async function applyEdit(section, actionType, profSelectId) {
       const responseArea = document.getElementById("responseArea");
-
       if (!actionType) {
         responseArea.innerHTML = '<div class="alert alert-danger">Please choose an action.</div>';
         return;
@@ -110,39 +112,41 @@ TEMPLATE = """
       }
 
       document.getElementById("tableWrap").innerHTML = data.table_html;
-
       let warnHTML = "";
       if (data.warnings && data.warnings.length > 0) {
-        warnHTML = "<div class='alert alert-warning mt-3'><strong>Warnings:</strong><ul>" +
-                   data.warnings.map(w => `<li>${w}</li>`).join("") +
-                   "</ul></div>";
+        warnHTML = data.warnings.join("");
       }
-
       responseArea.innerHTML =
         `<div class='alert alert-success'>${data.message}</div>${warnHTML}`;
     }
 
     async function undoEdit() {
-  const res = await fetch("/undo", { method: "POST" });
-  const data = await res.json();
+      const res = await fetch("/undo", { method: "POST" });
+      const data = await res.json();
+      if (data.table_html) {
+        document.getElementById("tableWrap").innerHTML = data.table_html;
+      }
+      let warnHTML = "";
+      if (data.warnings && data.warnings.length > 0) {
+        warnHTML = data.warnings.join("");
+      }
+      document.getElementById("responseArea").innerHTML =
+        `<div class='alert alert-info'>${data.message}</div>${warnHTML}`;
+    }
 
-  // Update table with restored version
-  if (data.table_html) {
-    document.getElementById("tableWrap").innerHTML = data.table_html;
-  }
-
-  // ✅ Re-display all current warnings
-  let warnHTML = "";
-  if (data.warnings && data.warnings.length > 0) {
-    warnHTML = "<div class='alert alert-warning mt-3'><strong>Warnings:</strong><ul>" +
-               data.warnings.map(w => `<li>${w}</li>`).join("") +
-               "</ul></div>";
-  }
-
-  document.getElementById("responseArea").innerHTML =
-    `<div class='alert alert-info'>${data.message}</div>${warnHTML}`;
-}
-
+    async function undoToInitial() {
+      const res = await fetch("/undo_to_initial", { method: "POST" });
+      const data = await res.json();
+      if (data.table_html) {
+        document.getElementById("tableWrap").innerHTML = data.table_html;
+      }
+      let warnHTML = "";
+      if (data.warnings && data.warnings.length > 0) {
+        warnHTML = data.warnings.join("");
+      }
+      document.getElementById("responseArea").innerHTML =
+        `<div class='alert alert-info'>${data.message}</div>${warnHTML}`;
+    }
   </script>
   {% endif %}
 </body>
@@ -150,6 +154,7 @@ TEMPLATE = """
 """
 
 
+# ---------------- ROUTES ----------------
 @app.route('/')
 def index():
     return render_template_string(TEMPLATE)
@@ -158,6 +163,7 @@ def index():
 @app.route('/compute', methods=['POST'])
 @app.route('/compute/', methods=['POST'])
 def compute():
+    """Handle uploaded files, run solver, and initialize editing."""
     try:
         sections_file = request.files.get('sections_file')
         prefs_file = request.files.get('prefs_file')
@@ -169,6 +175,7 @@ def compute():
         sections_file.save(sections_path)
         prefs_file.save(prefs_path)
 
+        # Compute schedule
         result_path = backend_solver.backend_solver_compute(
             sections_path=sections_path,
             prefs_path=prefs_path,
@@ -177,22 +184,26 @@ def compute():
         if not os.path.exists(result_path):
             raise FileNotFoundError("Expected result file not found after computation.")
 
+        # Load results
         df = pd.read_csv(result_path) if result_path.endswith(".csv") else pd.read_excel(result_path)
         prof_df = pd.read_csv(prefs_path) if prefs_path.endswith(".csv") else pd.read_excel(prefs_path)
-        prof_col = next((c for c in prof_df.columns if c.lower() in ["name", "professor name", "instructor", "instructor(s)"]), None)
+
+        prof_col = next((c for c in prof_df.columns if c.lower() in
+                        ["name", "professor name", "instructor", "instructor(s)"]), None)
         available_profs = prof_df[prof_col].dropna().map(str).unique().tolist() if prof_col else []
 
         sections_meta_df = data_process.process_csv_sections(sections_path)
 
-        init_manual_edits(df, available_profs, sections_meta_df)
+        # Initialize manual edit state
+        init_manual_edits(df, available_profs, sections_meta_df, prefs_df=prof_df)
 
         table_html = render_editable_table(df)
-
         return render_template_string(
             TEMPLATE,
             tables=[table_html],
             download_link='/download'
         )
+
     except Exception as e:
         print("❌ Error during computation:", traceback.format_exc())
         return render_template_string(TEMPLATE, error=f"❌ Error during computation: {e}")
@@ -205,9 +216,12 @@ def download():
     return "No result file available", 404
 
 
+# ---------------- ROUTE REGISTRATION ----------------
 app.add_url_rule("/manual_edit", view_func=manual_edit, methods=["POST"])
 app.add_url_rule("/undo", view_func=undo, methods=["POST"])
+app.add_url_rule("/undo_to_initial", view_func=undo_to_initial, methods=["POST"])
 
+# ---------------- MAIN ----------------
 if __name__ == '__main__':
     app.run(debug=True)
 
