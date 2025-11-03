@@ -30,15 +30,15 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
         for s in all_sections:
             schedule[(p, s)] = model.NewBoolVar(f"schedule_p{p}_s{s}")
 
-    # This sections adds the constraint where a section needs to be assigned 1 professor
+    # This sections adds the constraint where a section needs to be assigned at most 1 professor
     for s in all_sections:
-        model.AddExactlyOne(schedule[(p, s)] for p in all_professors)
+        model.AddAtMostOne(schedule[(p, s)] for p in all_professors)
 
-    # Minimum Sections Constraint
+    # Maximum Sections Constraint
     for p in all_professors:
         assigned = [schedule[(p, s)] for s in all_sections]
-        min_num_sections = int(professor_dataframe.iloc[p,1])
-        model.Add(sum(assigned) >= min_num_sections)
+        max_num_sections = int(professor_dataframe.iloc[p,1])
+        model.Add(sum(assigned) == max_num_sections)
 
     # Time Constraint and Location Constraint
     for p in all_professors:
@@ -60,7 +60,7 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
 
     # Creates the solver and solve.
     solver = cp_model.CpSolver()
-    solver.Solve(model)
+    status = solver.Solve(model)
 
     results = []
 
@@ -78,14 +78,23 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
         raise KeyError(
             f"None of the expected professor name columns found. Columns present: {list(professor_dataframe.columns)}"
         )
-
+    
     # Build assignment results
-    for s in all_sections:
-        for p in all_professors:
-            if solver.Value(schedule[(p, s)]) == 1:
+    if status == cp_model.FEASIBLE or status == cp_model.OPTIMAL:
+        for s in all_sections:
+            unassigned_section = True
+            for p in all_professors:
+                if solver.Value(schedule[(p, s)]) == 1:
+                    results.append({
+                        "Section": section_dataframe.iloc[s][section_col],
+                        "Assigned Professor": professor_dataframe.iloc[p][prof_col]
+                    })
+                    unassigned_section = False
+            
+            if unassigned_section:
                 results.append({
                     "Section": section_dataframe.iloc[s][section_col],
-                    "Assigned Professor": professor_dataframe.iloc[p][prof_col]
+                    "Assigned Professor": "UNASSIGNED"
                 })
 
     # Statistics.
