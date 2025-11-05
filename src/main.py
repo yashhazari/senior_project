@@ -12,8 +12,20 @@ app = Flask(__name__)
 
 UPLOAD_FOLDER = tempfile.mkdtemp()
 RESULT_FILE = os.path.join(UPLOAD_FOLDER, "result_output.xlsx")
-
+"""
+This file is the main file for our frontend and calls 
+on functions and classes created in other files to perform
+the operations required for both manually editing the schedule
+and for having the Google OR Tools constraint solver
+create an automatic schedule based on the rules/constraints
+outlined in other files.
+"""
 # ---------------- HTML TEMPLATE ----------------
+# HTML Code to create User Interface
+# Includes file uploads, buttons, scrollable table
+# Includes dropdown and buttons for manual edits
+# Includes path mapping for buttons
+# Includes display for the warnings from manual edits
 TEMPLATE = """
 <!DOCTYPE html>
 <html lang="en">
@@ -155,11 +167,20 @@ TEMPLATE = """
 
 
 # ---------------- ROUTES ----------------
+"""
+This route is to create the template for when
+the website is opened.  This will be the white background
+with the upload files options and the compute button.
+"""
 @app.route('/')
 def index():
     return render_template_string(TEMPLATE)
 
-
+"""
+This function is routed to be called when the
+compute button is pressed.  The code uses the uploaded
+files to be passed in for the constraint solver to work.
+"""
 @app.route('/compute', methods=['POST'])
 @app.route('/compute/', methods=['POST'])
 def compute():
@@ -175,7 +196,7 @@ def compute():
         sections_file.save(sections_path)
         prefs_file.save(prefs_path)
 
-        # Compute schedule
+        # Compute schedule -- Calling the backend_solver function
         result_path = backend_solver.backend_solver_compute(
             sections_path=sections_path,
             prefs_path=prefs_path,
@@ -184,7 +205,8 @@ def compute():
         if not os.path.exists(result_path):
             raise FileNotFoundError("Expected result file not found after computation.")
 
-        # Load results
+        # Load results -- Puts results into the downloadable file
+        # Puts the results into the scrollable display table
         df = pd.read_csv(result_path) if result_path.endswith(".csv") else pd.read_excel(result_path)
         prof_df = pd.read_csv(prefs_path) if prefs_path.endswith(".csv") else pd.read_excel(prefs_path)
 
@@ -195,6 +217,8 @@ def compute():
         sections_meta_df = data_process.process_csv_sections(sections_path)
 
         # Initialize manual edit state
+        # Starts allowing manual edits using the interface
+        # in the table
         init_manual_edits(df, available_profs, sections_meta_df, prefs_df=prof_df)
 
         table_html = render_editable_table(df)
@@ -208,7 +232,11 @@ def compute():
         print("❌ Error during computation:", traceback.format_exc())
         return render_template_string(TEMPLATE, error=f"❌ Error during computation: {e}")
 
-
+"""
+This function is called when the download button
+is pressed.  This is only possible after running
+the computation.
+"""
 @app.route('/download')
 def download():
     if os.path.exists(RESULT_FILE):
