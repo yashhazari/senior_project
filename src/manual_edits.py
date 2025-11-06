@@ -20,7 +20,8 @@ def init_manual_edits(df: pd.DataFrame, professor_names, sections_meta_df=None, 
 
     _available_profs = sorted({str(n).strip() for n in professor_names if str(n).strip()})
     _max_sections_by_prof = {}
-
+    
+    # Initialization & Configuration
     if prefs_df is not None and "max_sections" in prefs_df.columns:
         for _, row in prefs_df.iterrows():
             name = str(row.get("name") or row.get("Name") or row.get("Professor") or "").strip()
@@ -39,7 +40,7 @@ def init_manual_edits(df: pd.DataFrame, professor_names, sections_meta_df=None, 
     else:
         _sections_meta = None
 
-
+# Converting the DataFrame into an HTML table
 def render_editable_table(df: pd.DataFrame) -> str:
     """Render table with per-row dropdowns for edits."""
     cols = list(df.columns)
@@ -83,7 +84,11 @@ def render_editable_table(df: pd.DataFrame) -> str:
     html += "</tbody></table>"
     return html
 
-
+"""
+This function keeps track of manual edits'
+history for the undo option and performs the actions
+when the user selects an action to be applied.
+"""
 def manual_edit():
     """Apply edit and push the previous state for undo."""
     global _current_df, _edit_history
@@ -127,7 +132,11 @@ def manual_edit():
         "table_html": render_editable_table(_current_df)
     })
 
-
+"""
+This function implements the undo action.  This
+is only for the stepping undo, so it moves back
+to the last manual edit made.
+"""
 def undo():
     """Undo one edit at a time — supports multiple sequential undos."""
     global _current_df, _edit_history
@@ -146,7 +155,10 @@ def undo():
         "table_html": render_editable_table(_current_df)
     })
 
-
+"""
+This function is the big undo which goes back
+to the last clean spot.
+"""
 def undo_to_initial():
     """Undo all edits and revert to the very first uploaded clean slate."""
     global _current_df, _initial_state, _edit_history
@@ -165,7 +177,11 @@ def undo_to_initial():
         "table_html": render_editable_table(_current_df)
     })
 
-
+"""
+This function is for processing the date/time
+bit string.  This funciton specifically splits
+the bit string to separate the date and time pieces.
+"""
 def _bit_segments(bitstring: str):
     if not isinstance(bitstring, str):
         return []
@@ -185,7 +201,11 @@ def _bit_segments(bitstring: str):
             continue
     return segs
 
-
+"""
+This function is called repeatedly and is
+to compare dates and times to see if they
+overlap or not.
+"""
 def _segments_overlap(segs1, segs2):
     for d1, h1 in segs1:
         for d2, h2 in segs2:
@@ -193,7 +213,13 @@ def _segments_overlap(segs1, segs2):
                 return True
     return False
 
-
+"""
+This function is to be called after each manual
+edit is applied.  This function checks the constraints
+to see if any were violated.  This function keeps a log
+of all of the warnings to be printed later along with
+their ranking of severity to the schedule.
+"""
 def _check_constraints(df: pd.DataFrame):
     warns = []
     seen = set()
@@ -245,6 +271,13 @@ def _check_constraints(df: pd.DataFrame):
 
     return _rank_warnings(warns)
 
+"""
+This function separates the log of all of the
+warnings based on their severity.  This function
+is to be called before printing the warnings, so
+warnings can be shown separately based on level
+of importance.
+"""
 def _rank_warnings(warns):
     """Group warnings into ranked categories with strong visual separation."""
     ranked = {"high": [], "medium": [], "low": []}
