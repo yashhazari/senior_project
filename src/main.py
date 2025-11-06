@@ -4,10 +4,10 @@ import pandas as pd
 import tempfile
 import traceback
 
-# Your modules
-import backend_solver           # expected to expose a solve(...) or similar
-import data_process             # optional; used if you already preprocess
-import helper_calculations      # optional; e.g., metrics helpers
+# modules
+import backend_solver           
+import data_process         
+import helper_calculations
 from manual_edits import init_manual_edits, render_editable_table, manual_edit, undo, undo_to_initial
 
 app = Flask(__name__)
@@ -15,7 +15,20 @@ app = Flask(__name__)
 UPLOAD_FOLDER = tempfile.mkdtemp()
 RESULT_FILE = os.path.join(UPLOAD_FOLDER, "result_output.xlsx")
 
+"""
+This file is the main file for our frontend and calls 
+on functions and classes created in other files to perform
+the operations required for both manually editing the schedule
+and for having the Google OR Tools constraint solver
+create an automatic schedule based on the rules/constraints
+outlined in other files.
+"""
+
 # ---------------- HTML TEMPLATE ----------------
+# Creates the UI
+# Includes file uploads, buttons, tables
+# Includes stats and path maps for buttons
+# Includes display for warnings and buttons for manual edits
 TEMPLATE = r"""
 <!doctype html>
 <html lang="en">
@@ -390,30 +403,42 @@ TEMPLATE = r"""
 """
 
 # ---------------- HELPERS ----------------
-
+# Function for helping debug
 def _friendly_fail(msg="We couldn’t process those files. Please confirm the headers and try again."):
     return jsonify({"error": msg})
 
+# Function for computing courses that are UNASSIGNED
 def _compute_metrics(df: pd.DataFrame) -> dict:
-    # Safe defaults if columns not present; adjust to your schema
+    # Safe defaults if columns not present
     try:
         sections = len(df)
         assigned = int((df.get("Assigned Professor").fillna("") != "UNASSIGNED").sum()) if "Assigned Professor" in df.columns else None
         adjunct  = int((df.get("Assigned Professor").fillna("").str.contains("ADJUNCT", case=False)).sum()) if "Assigned Professor" in df.columns else None
         # No dedicated violation columns right now; leave as 0
+        # Available for implementation if needed
         viol     = 0
         return {"sections": sections, "assigned": assigned, "adjunct": adjunct, "violations": viol}
     except Exception:
         return {}
 
 # ---------------- ROUTES ----------------
-
+"""
+This route is to create the template for when
+the website is opened.  This will be the white background
+with the upload files options and the compute button.
+"""
 @app.route("/")
 def index():
     return render_template_string(TEMPLATE)
 
+"""
+This function is routed to be called when the
+compute button is pressed.  The code uses the uploaded
+files to be passed in for the constraint solver to work.
+"""
 @app.route("/compute", methods=["POST"])
 def compute():
+    """Handle uploaded files, run solver, and initialize editing."""
     try:
         if "sections_file" not in request.files or "prefs_file" not in request.files:
             return _friendly_fail("Please upload both files."), 400
@@ -429,7 +454,7 @@ def compute():
         sections_file.save(tmp_sections)
         prefs_file.save(tmp_prefs)
 
-        # --- Run your solver (writes Excel to RESULT_FILE and returns its path) ---
+        # --- Run  solver (writes Excel to RESULT_FILE and returns its path) ---
         try:
             out_path = backend_solver.backend_solver_compute(
                 sections_path=tmp_sections,
@@ -463,14 +488,20 @@ def compute():
         return jsonify({
             "message": "Matching complete.",
             "table_html": table_html,
-            "warnings": [],      # your solver can also return messages if you like
+            "warnings": [],     
             "metrics": metrics,
         })
     except Exception as e:
         app.logger.exception("Compute failed")
         # Show a more actionable one-liner to the user
+        # Useful for debugging
         return jsonify({"error": f"Processing failed: {type(e).__name__}: {e}"}), 400
 
+"""
+This function is called when the download button
+is pressed.  This is only possible after running
+the computation.
+"""
 @app.route("/download")
 def download():
     if os.path.exists(RESULT_FILE):
@@ -479,14 +510,10 @@ def download():
 
 
 # ---------------- ROUTE REGISTRATION ----------------
-# These are implemented in your manual_edits.py — keeping them as-is.
 app.add_url_rule("/manual_edit", view_func=manual_edit, methods=["POST"])
 app.add_url_rule("/undo", view_func=undo, methods=["POST"])
 app.add_url_rule("/undo_to_initial", view_func=undo_to_initial, methods=["POST"])
 
 # ---------------- MAIN ----------------
 if __name__ == '__main__':
-    # You can set host + port here if needed, e.g. for Render:
-    # app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8000)))
     app.run(debug=True)
-
