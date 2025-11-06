@@ -1,13 +1,24 @@
 import pandas as pd
 import re
+"""
+This file is for processing and sorting through
+input data, the uploaded files, and putting them
+in a format easier to be processed and parsed 
+through by the OR tools solver, and our other
+functions.
+"""
 
 
+"""
+This function is used to clean up the sections
+csv file that the user uploads.
+"""
 def process_csv_sections(file_path=None):
     path = file_path or "src/csv_files/sections.csv"
     dataframe = pd.read_csv(path)
     # Get rid of duplicate classes
     dataframe.drop_duplicates(inplace=True)
-    # Filter canceled
+    # Filter out canceled courses
     dataframe = dataframe[
         (dataframe['Seats Available'] != 'Canceled')
     ]
@@ -133,7 +144,12 @@ def calculate_date_bitstring(row):
 
         return first_date_first_5_bits + first_date_last_13_bits + second_date_first_5_bits + second_date_last_13_bits
 
-
+"""
+This function is for placing 1 bits in any
+days that the course meets in person.  So 
+the first bit is a 1 if it meets Mondays, and
+any other days the class meets Mon - Fri.
+"""
 def helper_calculate_first_5_bits(row_time_string):
     first_5_bits = 0b00000
     time_string_length = len(row_time_string)
@@ -158,7 +174,13 @@ def helper_calculate_first_5_bits(row_time_string):
     first_5_bits = bin(first_5_bits)[2:].zfill(5)
     return first_5_bits
 
-
+"""
+This function is similar to the previous 
+function for calculating the days; except, this
+function calculates the hours that the class is
+occurring at.  So if a class goes from 8am - 9am,
+the 6th bit, 1st of these 13 bits, would be a 1.
+"""
 def helper_calculate_last_13_bits(row_time_string):
     time_string_length = len(row_time_string)
 
@@ -173,7 +195,10 @@ def helper_calculate_last_13_bits(row_time_string):
 
     return last_13_bits
 
-
+"""
+This function is for helping with printing
+the scrollable table in main in the front end.
+"""
 def print_section_dataframe():
     pd.set_option('display.max_rows', None)
     pd.set_option('display.max_columns', None)
@@ -181,7 +206,10 @@ def print_section_dataframe():
     pd.set_option('display.max_colwidth', None)
     print(process_csv_sections())
 
-
+"""
+This function is for helpig with printing
+the scrollable table in main in the front end.
+"""
 def print_professor_dataframe():
     pd.set_option('display.max_rows', None)
     pd.set_option('display.max_columns', None)
