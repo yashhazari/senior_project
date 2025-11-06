@@ -14,8 +14,6 @@ This function is a helper function that creates a dictionary of lists that conta
 So a professor is unable to teach sections under the same list as it would break a hard constraint.
 
 """
-
-
 def find_time_sections(sections_dataframe):
     for day in range(5):
         for hour in range(13):
@@ -113,7 +111,11 @@ def add_section_to_location_dictionary(bitstring,index,location):
                 key = str(day) + '_' + str(last_hour+1)
                 conflicting_location_sections[key][1].append(index)
 
-
+"""
+This function uses the other functions to pair
+courses that conflict with each other due to 
+location/travel times.
+"""
 def get_conflicting_pairs():
     conflicting_location_pairs = {(x,y)
                                   for key in conflicting_location_sections
