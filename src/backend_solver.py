@@ -3,7 +3,18 @@ from ortools.sat.python import cp_model
 from data_process import process_csv_sections, process_csv_professors
 from helper_calculations import find_time_sections, create_prof_preference_matrix
 
+"""
+This file is the primary file that OR Tools is used.
+The functions within this file are used to compute
+the automatic scheduler from the input files.
+"""
 
+"""
+THis function is where all of the OR Tools computation
+is done.  There are sections to it, but due to routing
+the app to do all of the computation after one button
+press, it has to be routed to one spot.
+"""
 def backend_solver_compute(sections_path=None, prefs_path=None, output_path="result_output.xlsx"):
     # Dataframe variables
     section_dataframe = process_csv_sections(sections_path)
@@ -97,7 +108,7 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
                     "Assigned Professor": "UNASSIGNED"
                 })
 
-    # Statistics.
+    # Statistics code below for getting stats about how well the solver ran
     # print("\nStatistics")
     # print(f"  - conflicts: {solver.num_conflicts}")
     # print(f"  - branches : {solver.num_branches}")
@@ -108,7 +119,7 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
     result_df.to_excel(output_path, index=False)
     return output_path
 
-
+# --- Only used for testing backend_solver file independently from other files ---
 if __name__ == "__main__":
     pass
 
