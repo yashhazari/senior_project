@@ -1,6 +1,6 @@
 import pandas as pd
 from ortools.sat.python import cp_model
-from data_process import process_csv_sections, process_csv_professors
+from data_process import process_csv_files
 from helper_calculations import find_time_sections, create_prof_preference_matrix
 
 """
@@ -17,8 +17,7 @@ press, it has to be routed to one spot.
 """
 def backend_solver_compute(sections_path=None, prefs_path=None, output_path="result_output.xlsx"):
     # Dataframe variables
-    section_dataframe = process_csv_sections(sections_path)
-    professor_dataframe = process_csv_professors(prefs_path)
+    section_dataframe, professor_dataframe = process_csv_files(sections_path,prefs_path)
 
     # Data variables
     num_sections = len(section_dataframe)

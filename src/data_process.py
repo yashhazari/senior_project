@@ -8,6 +8,10 @@ through by the OR tools solver, and our other
 functions.
 """
 
+def process_csv_files(sections_path,pref_path):
+    section_df = process_csv_sections(sections_path)
+    professors_df = process_csv_professors(section_df,pref_path)
+    return section_df,professors_df
 
 """
 This function is used to clean up the sections
@@ -30,7 +34,7 @@ def process_csv_sections(file_path=None):
     # Get rid of columns that won't help the solver (drop only if present)
     drop_cols = [
         "Crn", "Start/End", "Session", "Sched type", "Limit",
-        "Wait Cap", "Wait Cnt", "Instructor(s)", "Notes", "Seats Available", "Enrolled"
+        "Wait Cap", "Wait Cnt", "Notes", "Seats Available", "Enrolled"
     ]
     for col in drop_cols:
         if col in dataframe.columns:
@@ -69,21 +73,30 @@ def process_csv_sections(file_path=None):
     return dataframe
 
 
-def process_csv_professors(file_path=None):
+def process_csv_professors(section_df,file_path=None):
     """
     Processes the teaching preferences csv for the list of professors and number of sections they'll teach
     If a file path is provided, use it; otherwise fall back to 'src/csv_files/teaching_prefs.csv'.
     """
     path = file_path or "src/csv_files/teaching_prefs.csv"
-    dataframe = pd.read_csv(path)
+    professor_df = pd.read_csv(path)
 
-    # Get rid of professors who are not teaching any sections
-    dataframe = dataframe[dataframe['max_sections'] != 0].reset_index(drop=True)
+    # Decrements max_sections value if an instructor is already assigned sections based on the sections csv
+    professor_dict = {str(professor_name):professor_index for professor_index,professor_name in enumerate(professor_df["name"])}
+    for instructor in section_df["Instructor(s)"]:
+        if instructor in professor_dict:
+            print(instructor)
+            professor_index = professor_dict[instructor]
+            max_sections_index = professor_df.columns.get_loc('max_sections')
+            professor_df.iloc[professor_index, max_sections_index] -= 1
 
+    # Get rid of professors who are not planning to teach any sections
+    professor_df = professor_df[professor_df['max_sections'] > 0].reset_index(drop=True)
+        
     # Get rid of spaces in teacher preferences for easier conversion to list
-    dataframe["possible_courses"] = dataframe["possible_courses"].str.replace(" ", "")
+    professor_df["possible_courses"] = professor_df["possible_courses"].str.replace(" ", "")
 
-    return dataframe
+    return professor_df
 
 
 """
