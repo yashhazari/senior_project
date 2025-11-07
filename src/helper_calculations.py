@@ -123,48 +123,49 @@ def get_conflicting_pairs():
                                   for y in conflicting_location_sections[key][1]}
 
     return conflicting_location_pairs
-def create_prof_preference_matrix(section_dataframe, professor_dataframe):
-    """
-    Build a weighted matrix [professor][section] based on course preferences.
-    Matches numeric course identifiers like 'CIS 263' ↔ '263 - 01'.
-    """
 
-    # Detect the section identifier column dynamically
-    possible_section_cols = ["Course_Num", "Course and Section", "Section", "Course", "course_and_section"]
+"""
+This function builds a weighted matrix [professor][section] based on course preferences.
+
+Reward values are assigned to professors when they are provided their course preference based
+on the preference priority/order. (Most priority to less priority)
+"""
+def create_prof_preference_matrix(section_dataframe, professor_dataframe):
+    # Detect the section identifier column dynamically and possible_courses identifier
+    possible_section_cols = ["Course_Num", "Section", "Course", "course_and_section"]
     section_col = next((c for c in possible_section_cols if c in section_dataframe.columns), None)
     if section_col is None:
         raise KeyError(f"No course identifier column found. Columns: {list(section_dataframe.columns)}")
-
-    # Extract and normalize section identifiers
-    def normalize_course(value):
-        """Keep only digits (e.g. 'CIS 263' -> '263', '150 - 01' -> '150')."""
-        value = str(value).upper()
-        digits = "".join(ch for ch in value if ch.isdigit())
-        return digits[:3] if len(digits) >= 3 else digits  # Only use the first 3 digits (course number)
-
-    section_list = section_dataframe[section_col].astype(str).tolist()
-    section_norms = [normalize_course(v) for v in section_list]
-
-    # Extract professor preferences and normalize
+    
     if "possible_courses" not in professor_dataframe.columns:
         raise KeyError(f"'possible_courses' column not found in professor preferences file. Columns: {list(professor_dataframe.columns)}")
-
+    
+    section_list = section_dataframe[section_col].astype(str).tolist()
     prof_pref_list = professor_dataframe["possible_courses"].astype(str).tolist()
+
     pref_list = [prefs.split(",") for prefs in prof_pref_list]
 
-    # Initialize matrix
+    # Dictionary of Course Numbers as the key and their locations/indices in section_dataframe as the value
+    section_dict = {section: [] for section in section_list}
+    for section_index in range(len(section_list)):
+        section_dict[section_list[section_index]].append(section_index)
+
     pref_matrix = [[0] * len(section_list) for _ in range(len(prof_pref_list))]
 
     # Build preference matrix with priority weighting
     for prof_index, preferences in enumerate(pref_list):
         total = len(preferences)
         for pref_index, pref in enumerate(preferences):
-            pref_norm = normalize_course(pref)
-            for section_index, sect_norm in enumerate(section_norms):
-                if pref_norm and pref_norm == sect_norm:
-                    # Higher priority courses get higher scores
-                    reward_value = (total - pref_index) / total
-                    pref_matrix[prof_index][section_index] = reward_value
+            if pref in section_dict:
+                    location_list = section_dict[pref]
+                    for location in location_list:
+                        # Calculation of reward value where first preferences have more priority
+                        if pref_index < 5:
+                            reward_value = 1 - (pref_index * 0.2)
+                        else:
+                            reward_value = 0.1
+
+                        pref_matrix[prof_index][location] = reward_value
 
     return pref_matrix
 
