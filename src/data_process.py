@@ -85,7 +85,6 @@ def process_csv_professors(section_df,file_path=None):
     professor_dict = {str(professor_name):professor_index for professor_index,professor_name in enumerate(professor_df["name"])}
     for instructor in section_df["Instructor(s)"]:
         if instructor in professor_dict:
-            print(instructor)
             professor_index = professor_dict[instructor]
             max_sections_index = professor_df.columns.get_loc('max_sections')
             professor_df.iloc[professor_index, max_sections_index] -= 1
