@@ -11,6 +11,7 @@ functions.
 def process_csv_files(sections_path,pref_path):
     section_df = process_csv_sections(sections_path)
     professors_df = process_csv_professors(section_df,pref_path)
+    section_df = clear_classes_assigned_to_instructor(section_df)
     return section_df,professors_df
 
 """
@@ -71,6 +72,15 @@ def process_csv_sections(file_path=None):
     dataframe = dataframe.reset_index(drop=True)
 
     return dataframe
+
+# Function that needs to be ran after process_csv_professors as that function looks over assigned instructors
+def clear_classes_assigned_to_instructor(section_df):
+    section_df = section_df[
+        (section_df["Instructor(s)"].isnull())
+        ]
+
+    section_df = section_df.reset_index(drop=True)
+    return section_df
 
 
 def process_csv_professors(section_df,file_path=None):
