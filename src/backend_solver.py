@@ -88,11 +88,10 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
             f"None of the expected professor name columns found. Columns present: {list(professor_dataframe.columns)}"
         )
     
-    results = []
 
     # Build assignment results
+    prof_sec_assignment = []
     if status == cp_model.FEASIBLE or status == cp_model.OPTIMAL:
-        prof_sec_assignment = []
         for s in all_sections:
             for p in all_professors:
                 if solver.Value(schedule[(p, s)]) == 1:
