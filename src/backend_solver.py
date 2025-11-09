@@ -91,23 +91,6 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
     results = []
 
     # Build assignment results
-    # if status == cp_model.FEASIBLE or status == cp_model.OPTIMAL:
-    #     for s in all_sections:
-    #         unassigned_section = True
-    #         for p in all_professors:
-    #             if solver.Value(schedule[(p, s)]) == 1:
-    #                 results.append({
-    #                     "Section": section_dataframe.iloc[s][section_col],
-    #                     "Assigned Professor": professor_dataframe.iloc[p][prof_col]
-    #                 })
-    #                 unassigned_section = False
-            
-    #         if unassigned_section:
-    #             results.append({
-    #                 "Section": section_dataframe.iloc[s][section_col],
-    #                 "Assigned Professor": "UNASSIGNED"
-    #             })
-
     if status == cp_model.FEASIBLE or status == cp_model.OPTIMAL:
         prof_sec_assignment = []
         for s in all_sections:
@@ -129,6 +112,5 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
 
 # --- Only used for testing backend_solver file independently from other files ---
 if __name__ == "__main__":
-    backend_solver_compute()
     pass
 

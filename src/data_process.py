@@ -297,7 +297,7 @@ def print_section_dataframe():
     print(process_csv_sections())
 
 """
-This function is for helpig with printing
+This function is for helping with printing
 the scrollable table in main in the front end.
 """
 def print_professor_dataframe():
