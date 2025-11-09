@@ -1,6 +1,6 @@
 import pandas as pd
 from ortools.sat.python import cp_model
-from data_process import process_csv_files
+from data_process import process_csv_files, process_solution_download_output, process_frontend_output
 from helper_calculations import find_time_sections, create_prof_preference_matrix
 
 """
@@ -44,10 +44,11 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
     for s in all_sections:
         model.AddAtMostOne(schedule[(p, s)] for p in all_professors)
 
+    max_sections_index = professor_dataframe.columns.get_loc('max_sections')
     # Maximum Sections Constraint
     for p in all_professors:
         assigned = [schedule[(p, s)] for s in all_sections]
-        max_num_sections = int(professor_dataframe.iloc[p,1])
+        max_num_sections = int(professor_dataframe.iloc[p,max_sections_index])
         model.Add(sum(assigned) == max_num_sections)
 
     # Time Constraint and Location Constraint
@@ -72,8 +73,6 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
     solver = cp_model.CpSolver()
     status = solver.Solve(model)
 
-    results = []
-
     # Detect best-matching section name column
     possible_section_cols = ["Section Name", "Course and Section", "Section", "Course", "course_and_section"]
     section_col = next((c for c in possible_section_cols if c in section_dataframe.columns), None)
@@ -89,23 +88,33 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
             f"None of the expected professor name columns found. Columns present: {list(professor_dataframe.columns)}"
         )
     
+    results = []
+
     # Build assignment results
+    # if status == cp_model.FEASIBLE or status == cp_model.OPTIMAL:
+    #     for s in all_sections:
+    #         unassigned_section = True
+    #         for p in all_professors:
+    #             if solver.Value(schedule[(p, s)]) == 1:
+    #                 results.append({
+    #                     "Section": section_dataframe.iloc[s][section_col],
+    #                     "Assigned Professor": professor_dataframe.iloc[p][prof_col]
+    #                 })
+    #                 unassigned_section = False
+            
+    #         if unassigned_section:
+    #             results.append({
+    #                 "Section": section_dataframe.iloc[s][section_col],
+    #                 "Assigned Professor": "UNASSIGNED"
+    #             })
+
     if status == cp_model.FEASIBLE or status == cp_model.OPTIMAL:
+        prof_sec_assignment = []
         for s in all_sections:
-            unassigned_section = True
             for p in all_professors:
                 if solver.Value(schedule[(p, s)]) == 1:
-                    results.append({
-                        "Section": section_dataframe.iloc[s][section_col],
-                        "Assigned Professor": professor_dataframe.iloc[p][prof_col]
-                    })
-                    unassigned_section = False
-            
-            if unassigned_section:
-                results.append({
-                    "Section": section_dataframe.iloc[s][section_col],
-                    "Assigned Professor": "UNASSIGNED"
-                })
+                    prof_sec_assignment.append((p,s))
+    
 
     # Statistics code below for getting stats about how well the solver ran
     # print("\nStatistics")
@@ -114,11 +123,12 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
     # print(f"  - wall time: {solver.wall_time}s")
 
     # Export results
-    result_df = pd.DataFrame(results)
+    result_df, frontend_df = process_solution_download_output(prof_sec_assignment,section_dataframe,professor_dataframe,sections_path)
     result_df.to_excel(output_path, index=False)
-    return output_path
+    return output_path, frontend_df
 
 # --- Only used for testing backend_solver file independently from other files ---
 if __name__ == "__main__":
+    backend_solver_compute()
     pass
 

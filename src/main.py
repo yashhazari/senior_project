@@ -456,7 +456,7 @@ def compute():
 
         # --- Run  solver (writes Excel to RESULT_FILE and returns its path) ---
         try:
-            out_path = backend_solver.backend_solver_compute(
+            out_path, frontend_output_df = backend_solver.backend_solver_compute(
                 sections_path=tmp_sections,
                 prefs_path=tmp_prefs,
                 output_path=RESULT_FILE
@@ -466,7 +466,7 @@ def compute():
             return jsonify({"error": "The optimization solver isn't available in this environment. Ensure 'ortools' is installed."}), 500
 
         # --- Load the solver's results (must contain 'Section' & 'Assigned Professor') ---
-        result_df = pd.read_excel(out_path)
+        result_df = frontend_output_df
 
         # --- Build metadata for constraint checks / warnings (Campus, Time, key) ---
         sections_meta_df = data_process.process_csv_sections(tmp_sections)

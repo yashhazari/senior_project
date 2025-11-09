@@ -14,6 +14,69 @@ def process_csv_files(sections_path,pref_path):
     section_df = clear_classes_assigned_to_instructor(section_df)
     return section_df,professors_df
 
+def process_solution_download_output(prof_sec_assignment, section_df, professor_df, sections_file_path=None):
+    sections_path = sections_file_path or "src/csv_files/sections.csv"
+    original_section_df = pd.read_csv(sections_path)
+
+    original_section_df.drop_duplicates(inplace=True)
+    original_section_df = original_section_df.reset_index(drop=True)
+
+    # Row index [0] and then their index on the original df [1]
+
+    for assignment_index, assignment in enumerate(prof_sec_assignment):
+        professor_idx,section_idx = assignment
+
+        professor_name_column_index = professor_df.columns.get_loc('name')
+        professor_name = professor_df.iloc[professor_idx,professor_name_column_index]
+
+        original_section_idx = section_df.iloc[section_idx,section_df.columns.get_loc('index')]
+        instructor_column_index = original_section_df.columns.get_loc('Instructor(s)')
+
+        original_section_df.iloc[original_section_idx,instructor_column_index] = professor_name
+    
+
+    original_section_df = original_section_df[
+        (original_section_df['Seats Available'] != 'Canceled')
+    ]
+
+    download_output = original_section_df
+
+    # Data processing for frontend output to make it look nice
+    frontend_output = process_frontend_output(original_section_df)
+
+
+    return download_output, frontend_output
+
+def process_frontend_output(section_df):
+    # Filter out canceled courses
+    section_df = section_df[
+        (section_df['Seats Available'] != 'Canceled')
+    ]
+    # Get rid of specific sections that don't need assignment
+    mask_of_unassigned_sections = section_df["Course and Section"].str.contains(
+        '99|685|692|695|696|693|690|490', regex=True
+    )
+    section_df = section_df[~mask_of_unassigned_sections]
+    
+    # Drop Unneccesary Columns
+    drop_cols = [
+        "Crn", "Start/End", "Session", "Sched type", "Limit",
+        "Wait Cap", "Wait Cnt", "Notes", "Seats Available", "Enrolled", "Building/Room"
+    ]
+    for col in drop_cols:
+        if col in section_df.columns:
+            section_df.drop(col, axis=1, inplace=True)
+
+    
+    # Rename columns
+    section_df = section_df.rename(columns={"Course and Section": "Section", "Inst Type": "Type", "Camp Code": "Campus", "Crd Hrs": "Credits", 
+                                            "Days/Times": "Times", "Instructor(s)": "Assigned Professor"})
+
+
+    section_df["Assigned Professor"] = section_df["Assigned Professor"].fillna("UNASSIGNED")
+    section_df = section_df.reset_index(drop=True)
+    return section_df
+
 """
 This function is used to clean up the sections
 csv file that the user uploads.
@@ -21,17 +84,22 @@ csv file that the user uploads.
 def process_csv_sections(file_path=None):
     path = file_path or "src/csv_files/sections.csv"
     dataframe = pd.read_csv(path)
+
     # Get rid of duplicate classes
     dataframe.drop_duplicates(inplace=True)
+    dataframe = dataframe.reset_index(drop=True)
+
     # Filter out canceled courses
     dataframe = dataframe[
         (dataframe['Seats Available'] != 'Canceled')
     ]
+
     # Get rid of specific sections that don't need assignment
     mask_of_unassigned_sections = dataframe["Course and Section"].str.contains(
         '99|685|692|695|696|693|690|490', regex=True
     )
     dataframe = dataframe[~mask_of_unassigned_sections]
+
     # Get rid of columns that won't help the solver (drop only if present)
     drop_cols = [
         "Crn", "Start/End", "Session", "Sched type", "Limit",
@@ -69,15 +137,15 @@ def process_csv_sections(file_path=None):
     # Get the course number of the course without the section
     dataframe["Course_Num"] = "CIS" + dataframe["Course and Section"].str[0:3]
 
-    dataframe = dataframe.reset_index(drop=True)
-
+    dataframe = dataframe.reset_index()
+    
     return dataframe
 
 # Function that needs to be ran after process_csv_professors as that function looks over assigned instructors
 def clear_classes_assigned_to_instructor(section_df):
-    section_df = section_df[
-        (section_df["Instructor(s)"].isnull())
-        ]
+    section_df = section_df[(section_df["Instructor(s)"].isnull()) | 
+                         (section_df["Instructor(s)"] == "UNASSIGNED") | 
+                         (section_df["Instructor(s)"] == "ADJUNCT") ]
 
     section_df = section_df.reset_index(drop=True)
     return section_df
@@ -237,4 +305,5 @@ def print_professor_dataframe():
     pd.set_option('display.max_columns', None)
     pd.set_option('display.width', 1000)
     pd.set_option('display.max_colwidth', None)
-    print(process_csv_professors())
+    print(process_csv_professors(process_csv_sections()))
+    
