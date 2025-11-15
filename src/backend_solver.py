@@ -16,99 +16,122 @@ the app to do all of the computation after one button
 press, it has to be routed to one spot.
 """
 def backend_solver_compute(sections_path=None, prefs_path=None, output_path="result_output.xlsx"):
-    # Dataframe variables
-    section_dataframe, professor_dataframe = process_csv_files(sections_path,prefs_path)
 
-    # Data variables
-    num_sections = len(section_dataframe)
-    num_professors = len(professor_dataframe)
-    all_sections = range(num_sections)
-    all_professors = range(num_professors)
+    backend_solver = backend_solver_obj(sections_path,prefs_path,output_path)
+    backend_solver.run_model()
+    return backend_solver.output_assignment()
 
-    conflicting_time_sections_dict, conflicting_location_pairs = find_time_sections(section_dataframe)
+class backend_solver_obj():
+    def __init__(self, sections_path, prefs_path, output_path):
 
-    pref_matrix = create_prof_preference_matrix(section_dataframe, professor_dataframe)
+        # Dataframe variables
+        self.section_dataframe, self.professor_dataframe = process_csv_files(sections_path,prefs_path)
 
+        # Data variables
+        self.num_sections = len(self.section_dataframe)
+        self.num_professors = len(self.professor_dataframe)
+        self.all_sections = range(self.num_sections)
+        self.all_professors = range(self.num_professors)
 
-    # Creates the model
-    model = cp_model.CpModel()
+        # Computed Constraint Variables
+        self.conflicting_time_sections_dict, self.conflicting_location_pairs = find_time_sections(self.section_dataframe)
+        self.pref_matrix = create_prof_preference_matrix(self.section_dataframe, self.professor_dataframe)
 
-    # This creates a schedule assignment variable where schedule[(p,s)] equals 1 if professor 'p'
-    # is assigned to section 's'
-    schedule = {}
-    for p in all_professors:
-        for s in all_sections:
-            schedule[(p, s)] = model.NewBoolVar(f"schedule_p{p}_s{s}")
+        # Flag that when enabled, will run the model with relaxed constraints to find a close solution
+        self.fail_safe = False
+        self.solver = None
+        self.schedule = None
 
-    # This sections adds the constraint where a section needs to be assigned at most 1 professor
-    for s in all_sections:
-        model.AddAtMostOne(schedule[(p, s)] for p in all_professors)
-
-    max_sections_index = professor_dataframe.columns.get_loc('max_sections')
-    # Maximum Sections Constraint
-    for p in all_professors:
-        assigned = [schedule[(p, s)] for s in all_sections]
-        max_num_sections = int(professor_dataframe.iloc[p,max_sections_index])
-        model.Add(sum(assigned) == max_num_sections)
-
-    # Time Constraint and Location Constraint
-    for p in all_professors:
-        for key in conflicting_time_sections_dict:
-            conflicting_classes = [schedule[(p, idx)] for idx in conflicting_time_sections_dict[key]]
-            model.AddAtMostOne(conflicting_classes)
-
-        for conflicting_pair in conflicting_location_pairs:
-            model.AddAtMostOne([schedule[(p,conflicting_pair[0])], schedule[(p,conflicting_pair[1])]])
-
-
-    model.maximize(
-        sum(
-            pref_matrix[p][s] * schedule[(p, s)]
-            for p in all_professors
-            for s in all_sections
-        )
-    )
-
-    # Creates the solver and solve.
-    solver = cp_model.CpSolver()
-    status = solver.Solve(model)
-
-    # Detect best-matching section name column
-    possible_section_cols = ["Section Name", "Course and Section", "Section", "Course", "course_and_section"]
-    section_col = next((c for c in possible_section_cols if c in section_dataframe.columns), None)
-    if section_col is None:
-        raise KeyError(
-            f"None of the expected section name columns found. Columns present: {list(section_dataframe.columns)}"
-        )
-    # Detect best-matching professor name column
-    possible_prof_cols = ["Professor Name", "Name", "Instructor", "name"]
-    prof_col = next((c for c in possible_prof_cols if c in professor_dataframe.columns), None)
-    if prof_col is None:
-        raise KeyError(
-            f"None of the expected professor name columns found. Columns present: {list(professor_dataframe.columns)}"
-        )
+        self.sections_path = sections_path
+        self. prefs_path = prefs_path
+        self.output_path = output_path
     
+    def run_model(self):
+        # Creates the model
+        model = cp_model.CpModel()
 
-    # Build assignment results
-    prof_sec_assignment = []
-    if status == cp_model.FEASIBLE or status == cp_model.OPTIMAL:
-        for s in all_sections:
-            for p in all_professors:
-                if solver.Value(schedule[(p, s)]) == 1:
+        # This creates a schedule assignment variable where schedule[(p,s)] equals 1 if professor 'p'
+        # is assigned to section 's'
+        self.schedule = {}
+        for p in self.all_professors:
+            for s in self.all_sections:
+                self.schedule[(p, s)] = model.NewBoolVar(f"schedule_p{p}_s{s}")
+
+        # This sections adds the constraint where a section needs to be assigned at most 1 professor
+        for s in self.all_sections:
+            model.AddAtMostOne(self.schedule[(p, s)] for p in self.all_professors)
+
+        max_sections_index = self.professor_dataframe.columns.get_loc('max_sections')
+        # Maximum Sections Constraint
+        for p in self.all_professors:
+            assigned = [self.schedule[(p, s)] for s in self.all_sections]
+            max_num_sections = int(self.professor_dataframe.iloc[p,max_sections_index])
+            if self.fail_safe:
+                model.Add(sum(assigned) <= max_num_sections)
+            else:
+                model.Add(sum(assigned) == max_num_sections)
+
+        # Time Constraint and Location Constraint
+        for p in self.all_professors:
+            for key in self.conflicting_time_sections_dict:
+                conflicting_classes = [self.schedule[(p, idx)] for idx in self.conflicting_time_sections_dict[key]]
+                model.AddAtMostOne(conflicting_classes)
+
+            for conflicting_pair in self.conflicting_location_pairs:
+                model.AddAtMostOne([self.schedule[(p,conflicting_pair[0])], self.schedule[(p,conflicting_pair[1])]])
+
+        model.maximize(
+            sum(
+                self.pref_matrix[p][s] * self.schedule[(p, s)]
+                for p in self.all_professors
+                for s in self.all_sections
+            )
+        )
+
+        # Creates the solver and solve.
+        solver = cp_model.CpSolver()
+        status = solver.Solve(model)
+
+        if status == cp_model.FEASIBLE or status == cp_model.OPTIMAL:
+            self.solver = solver
+        else:
+            # Rerun the model with a guaranteed solution that's close
+            self.fail_safe = True
+            self.run_model()
+
+    def output_assignment(self):
+        # Detect best-matching section name column
+        possible_section_cols = ["Section Name", "Course and Section", "Section", "Course", "course_and_section"]
+        section_col = next((c for c in possible_section_cols if c in self.section_dataframe.columns), None)
+        if section_col is None:
+            raise KeyError(
+                f"None of the expected section name columns found. Columns present: {list(self.section_dataframe.columns)}"
+            )
+        # Detect best-matching professor name column
+        possible_prof_cols = ["Professor Name", "Name", "Instructor", "name"]
+        prof_col = next((c for c in possible_prof_cols if c in self.professor_dataframe.columns), None)
+        if prof_col is None:
+            raise KeyError(
+                f"None of the expected professor name columns found. Columns present: {list(self.professor_dataframe.columns)}"
+            )
+        
+        # Build assignment results
+        prof_sec_assignment = []
+        for s in self.all_sections:
+            for p in self.all_professors:
+                if self.solver.Value(self.schedule[(p, s)]) == 1:
                     prof_sec_assignment.append((p,s))
+
+        # Statistics code below for getting stats about how well the solver ran
+        # print("\nStatistics")
+        # print(f"  - conflicts: {self.solver.num_conflicts}")
+        # print(f"  - branches : {self.solver.num_branches}")
+        # print(f"  - wall time: {self.solver.wall_time}s")
+
+        result_df, frontend_df = process_solution_download_output(prof_sec_assignment,self.section_dataframe,self.professor_dataframe,self.sections_path)
+        result_df.to_excel(self.output_path, index=False)
+        return self.output_path, frontend_df
     
-
-    # Statistics code below for getting stats about how well the solver ran
-    # print("\nStatistics")
-    # print(f"  - conflicts: {solver.num_conflicts}")
-    # print(f"  - branches : {solver.num_branches}")
-    # print(f"  - wall time: {solver.wall_time}s")
-
-    # Export results
-    result_df, frontend_df = process_solution_download_output(prof_sec_assignment,section_dataframe,professor_dataframe,sections_path)
-    result_df.to_excel(output_path, index=False)
-    return output_path, frontend_df
-
 # --- Only used for testing backend_solver file independently from other files ---
 if __name__ == "__main__":
     pass
