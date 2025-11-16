@@ -3,6 +3,7 @@ import os
 import pandas as pd
 import tempfile
 import traceback
+from datetime import datetime
 
 # modules
 import backend_solver
@@ -468,6 +469,19 @@ def compute():
         tmp_sections = os.path.join(UPLOAD_FOLDER, "uploaded_sections.csv")
         tmp_prefs    = os.path.join(UPLOAD_FOLDER, "uploaded_prefs.csv")
         sections_file.save(tmp_sections)
+        # --- Normalize Days/Times so original sections.csv and downloaded CSV both work ---
+        try:
+            df = pd.read_csv(tmp_sections)
+
+            if "Days/Times" in df.columns:
+                # Remove both Windows (\r\n) and Unix (\n) newlines and flatten them into spaces
+                df["Days/Times"] = df["Days/Times"].str.replace("\r\n", " ", regex=False)
+                df["Days/Times"] = df["Days/Times"].str.replace("\n", " ", regex=False)
+
+                # Write the cleaned version back so downstream code sees a consistent format
+                df.to_csv(tmp_sections, index=False)
+        except Exception as e:
+            app.logger.exception("Failed to normalize Days/Times in uploaded sections: %s", e)
         prefs_file.save(tmp_prefs)
 
         # --- Run  solver (writes Excel to RESULT_FILE and returns its path) ---
@@ -485,8 +499,15 @@ def compute():
         result_df = frontend_output_df
 
         try:
-            full_result_df = pd.read_excel(RESULT_FILE)  # this is the original sections format
+            full_result_df = pd.read_excel(RESULT_FILE)
+
+            # Create timestamped filename
+            timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+            global RESULT_CSV_FILE
+            RESULT_CSV_FILE = os.path.join(UPLOAD_FOLDER, f"result_output_{timestamp}.csv")
+
             full_result_df.to_csv(RESULT_CSV_FILE, index=False)
+
         except Exception as e:
             app.logger.exception("Failed to create CSV from Excel: %s", e)
 
