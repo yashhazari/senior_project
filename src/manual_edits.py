@@ -309,3 +309,7 @@ def _rank_warnings(warns):
 
     return output
 
+# Getter function for the current dataframe displayed to the frontend
+def get_current_df():
+    global _current_df
+    return _current_df

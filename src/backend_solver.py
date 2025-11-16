@@ -20,7 +20,8 @@ def backend_solver_compute(sections_path=None, prefs_path=None, output_path="res
 
     backend_solver = backend_solver_obj(sections_path,prefs_path,output_path)
     backend_solver.run_model()
-    return backend_solver.output_assignment()
+    output_path, frontend_df = backend_solver.output_assignment()
+    return output_path, frontend_df 
 
 class backend_solver_obj():
     def __init__(self, sections_path, prefs_path, output_path):

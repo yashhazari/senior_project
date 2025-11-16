@@ -16,10 +16,10 @@ def process_csv_files(sections_path,pref_path):
 
 def process_solution_download_output(prof_sec_assignment, section_df, professor_df, sections_file_path=None):
     sections_path = sections_file_path or "src/csv_files/sections.csv"
-    original_section_df = pd.read_csv(sections_path)
+    section_df_output = pd.read_csv(sections_path)
 
-    original_section_df.drop_duplicates(inplace=True)
-    original_section_df = original_section_df.reset_index(drop=True)
+    section_df_output.drop_duplicates(inplace=True)
+    section_df_output = section_df_output.reset_index(drop=True)
 
     # Row index [0] and then their index on the original df [1]
 
@@ -30,34 +30,24 @@ def process_solution_download_output(prof_sec_assignment, section_df, professor_
         professor_name = professor_df.iloc[professor_idx,professor_name_column_index]
 
         original_section_idx = section_df.iloc[section_idx,section_df.columns.get_loc('index')]
-        instructor_column_index = original_section_df.columns.get_loc('Instructor(s)')
+        instructor_column_index = section_df_output.columns.get_loc('Instructor(s)')
 
-        original_section_df.iloc[original_section_idx,instructor_column_index] = professor_name
+        section_df_output.iloc[original_section_idx,instructor_column_index] = professor_name
     
 
-    original_section_df = original_section_df[
-        (original_section_df['Seats Available'] != 'Canceled')
+    section_df_output = section_df_output[
+        (section_df_output['Seats Available'] != 'Canceled')
     ]
 
-    download_output = original_section_df
+    download_output = section_df_output
 
     # Data processing for frontend output to make it look nice
-    frontend_output = process_frontend_output(original_section_df)
+    frontend_output = process_frontend_output(section_df_output)
 
 
     return download_output, frontend_output
 
 def process_frontend_output(section_df):
-    # Filter out canceled courses
-    section_df = section_df[
-        (section_df['Seats Available'] != 'Canceled')
-    ]
-    # Get rid of specific sections that don't need assignment
-    mask_of_unassigned_sections = section_df["Course and Section"].str.contains(
-        '99|685|692|695|696|693|690|490', regex=True
-    )
-    section_df = section_df[~mask_of_unassigned_sections]
-    
     # Drop Unneccesary Columns
     drop_cols = [
         "Crn", "Start/End", "Session", "Sched type", "Limit",
@@ -285,6 +275,16 @@ def helper_calculate_last_13_bits(row_time_string):
 
     return last_13_bits
 
+"""
+This function takes the dataframe that was edited by the user
+and replaces the instructors column to the download output in order to save
+manual edit changes.
+"""
+def merge_edited_changes(dataframe,result_path="result_output.csv"):
+    download_output_df = pd.read_csv(result_path)
+    download_output_df["Instructor(s)"] = dataframe["Assigned Professor"]
+    download_output_df.to_csv(result_path, index=False)
+    
 """
 This function is for helping with printing
 the scrollable table in main in the front end.

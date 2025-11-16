@@ -9,7 +9,7 @@ from datetime import datetime
 import backend_solver
 import data_process
 import helper_calculations
-from manual_edits import init_manual_edits, render_editable_table, manual_edit, undo, undo_to_initial
+from manual_edits import init_manual_edits, render_editable_table, manual_edit, undo, undo_to_initial, get_current_df
 
 app = Flask(__name__)
 
@@ -498,19 +498,6 @@ def compute():
         # --- Load the solver's results (must contain 'Section' & 'Assigned Professor') ---
         result_df = frontend_output_df
 
-        try:
-            full_result_df = pd.read_excel(RESULT_FILE)
-
-            # Create timestamped filename
-            timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-            global RESULT_CSV_FILE
-            RESULT_CSV_FILE = os.path.join(UPLOAD_FOLDER, f"result_output_{timestamp}.csv")
-
-            full_result_df.to_csv(RESULT_CSV_FILE, index=False)
-
-        except Exception as e:
-            app.logger.exception("Failed to create CSV from Excel: %s", e)
-
         # --- Build metadata for constraint checks / warnings (Campus, Time, key) ---
         sections_meta_df = data_process.process_csv_sections(tmp_sections)
         prefs_df         = data_process.process_csv_professors(sections_meta_df,tmp_prefs)  # normalized: name, max_sections, possible_courses
@@ -547,6 +534,22 @@ the computation.
 """
 @app.route("/download")
 def download():
+    try:
+      full_result_df = pd.read_excel(RESULT_FILE)
+
+      # Create timestamped filename
+      timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+      global RESULT_CSV_FILE
+      RESULT_CSV_FILE = os.path.join(UPLOAD_FOLDER, f"result_output_{timestamp}.csv")
+
+      full_result_df.to_csv(RESULT_CSV_FILE, index=False)
+      
+      current_df = get_current_df()
+      data_process.merge_edited_changes(current_df, RESULT_CSV_FILE)
+
+    except Exception as e:
+      app.logger.exception("Failed to create CSV from Excel: %s", e)
+
     if os.path.exists(RESULT_CSV_FILE):
         return send_file(RESULT_CSV_FILE, as_attachment=True)
     return "No result file available", 404
