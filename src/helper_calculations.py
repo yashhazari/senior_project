@@ -1,6 +1,6 @@
 from data_process import *
 import pandas as pd
-import bisect
+import math
 
 # Dictionary of sections that conflict with eachother based on their time
 conflicting_time_sections_dict = {}

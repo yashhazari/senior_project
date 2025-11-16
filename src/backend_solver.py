@@ -3,6 +3,7 @@ from ortools.sat.python import cp_model
 from data_process import process_csv_files, process_solution_download_output, process_frontend_output
 from helper_calculations import find_time_sections, create_prof_preference_matrix
 
+
 """
 This file is the primary file that OR Tools is used.
 The functions within this file are used to compute
@@ -61,15 +62,30 @@ class backend_solver_obj():
         for s in self.all_sections:
             model.AddAtMostOne(self.schedule[(p, s)] for p in self.all_professors)
 
-        max_sections_index = self.professor_dataframe.columns.get_loc('max_sections')
         # Maximum Sections Constraint
+        max_sections_index = self.professor_dataframe.columns.get_loc('max_sections')
+        max_sections_assigned = []
+        total_sections_assigned = []
+
         for p in self.all_professors:
             assigned = [self.schedule[(p, s)] for s in self.all_sections]
+            num_assigned_sections = sum(assigned)
             max_num_sections = int(self.professor_dataframe.iloc[p,max_sections_index])
+
+            # Fail safe constraint in case we can't find a solution with professors teaching their max sections
             if self.fail_safe:
-                model.Add(sum(assigned) <= max_num_sections)
+                model.Add(num_assigned_sections <= max_num_sections)
+
+                prof_at_max_sec_var = model.NewBoolVar(f"p{p}_is_at_max_sec")
+
+                # Condition assignment for prof_at_max_sec_var 
+                model.Add(num_assigned_sections == max_num_sections).OnlyEnforceIf(prof_at_max_sec_var)
+                model.Add(num_assigned_sections < max_num_sections).OnlyEnforceIf(~prof_at_max_sec_var)
+
+                max_sections_assigned.append(prof_at_max_sec_var)
+                total_sections_assigned.append(num_assigned_sections)
             else:
-                model.Add(sum(assigned) == max_num_sections)
+                model.Add(num_assigned_sections == max_num_sections)
 
         # Time Constraint and Location Constraint
         for p in self.all_professors:
@@ -80,13 +96,29 @@ class backend_solver_obj():
             for conflicting_pair in self.conflicting_location_pairs:
                 model.AddAtMostOne([self.schedule[(p,conflicting_pair[0])], self.schedule[(p,conflicting_pair[1])]])
 
-        model.maximize(
-            sum(
-                self.pref_matrix[p][s] * self.schedule[(p, s)]
-                for p in self.all_professors
-                for s in self.all_sections
+        # Objective functions
+        if not self.fail_safe:
+            model.maximize(
+                sum(
+                    self.pref_matrix[p][s] * self.schedule[(p, s)]
+                    for p in self.all_professors
+                    for s in self.all_sections
+                )
             )
-        )
+        else:
+            pref_obj = sum(
+                    self.pref_matrix[p][s] * self.schedule[(p, s)]
+                    for p in self.all_professors
+                    for s in self.all_sections
+                )
+            
+            max_sections_assigned_obj = sum(max_sections_assigned)
+            total_sections_assigned_obj = sum(total_sections_assigned)
+
+            model.maximize(
+                (3*pref_obj) + max_sections_assigned_obj + total_sections_assigned_obj
+            )
+
 
         # Creates the solver and solve.
         solver = cp_model.CpSolver()
