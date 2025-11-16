@@ -234,6 +234,12 @@ def _check_constraints(df: pd.DataFrame):
             seen.add(key)
 
     unassigned = df[df["Assigned Professor"].isin(["", "UNASSIGNED", None])]
+
+    # Gets rid of sections that we shouldn't concern about having a professor assigned to it
+    sections_not_needed_for_assignment = '99|685|692|695|696|693|690|490'
+    is_section_not_needed = unassigned["Section"].str.contains(sections_not_needed_for_assignment, regex=True,na=False)
+
+    unassigned = unassigned[~is_section_not_needed]
     for _, r in unassigned.iterrows():
         key = ("unassigned", r["Section"])
         if key not in seen:
