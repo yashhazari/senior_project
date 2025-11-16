@@ -5,8 +5,8 @@ import tempfile
 import traceback
 
 # modules
-import backend_solver           
-import data_process         
+import backend_solver
+import data_process
 import helper_calculations
 from manual_edits import init_manual_edits, render_editable_table, manual_edit, undo, undo_to_initial
 
@@ -14,6 +14,7 @@ app = Flask(__name__)
 
 UPLOAD_FOLDER = tempfile.mkdtemp()
 RESULT_FILE = os.path.join(UPLOAD_FOLDER, "result_output.xlsx")
+RESULT_CSV_FILE = os.path.join(UPLOAD_FOLDER, "result_output.csv")
 
 """
 This file is the main file for our frontend and calls 
@@ -123,8 +124,7 @@ TEMPLATE = r"""
 
       <div class="d-flex flex-column flex-md-row gap-2 mt-3">
         <button id="computeBtn" class="btn btn-primary flex-fill" type="submit" disabled>Compute</button>
-        <a class="btn btn-outline-secondary" href="{{ url_for('download') }}">Download last Excel</a>
-        <button class="btn btn-outline-secondary" type="button" onclick="copyCSV()">Copy table as CSV</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('download') }}">Download CSV</a>
         <button class="btn btn-outline-warning" type="button" onclick="undoLast()">Undo last edit</button>
         <button class="btn btn-outline-danger" type="button" onclick="undoToInitial()">Undo to initial</button>
       </div>
@@ -273,13 +273,29 @@ TEMPLATE = r"""
     }).join('\\n');
   }
 
-  async function copyCSV(){
+  async function downloadCSV(){
     const text = tableToCSV();
-    if (!text){ responseArea.innerHTML = `<div class="alert alert-info">No table to copy.</div>`; return; }
-    await navigator.clipboard.writeText(text);
-    responseArea.innerHTML = `<div class="alert alert-info">Table copied as CSV.</div>`;
+    if (!text){
+      responseArea.innerHTML = `<div class="alert alert-info">No table to download.</div>`;
+      return;
+    }
+    
+    const blob = new Blob([text], { type: "text/csv" });
+    const url = window.URL.createObjectURL(blob);
+    
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "results.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    
+    window.URL.revokeObjectURL(url);
+    
+    responseArea.innerHTML = `<div class="alert alert-info">CSV download started.</div>`;
   }
-  window.copyCSV = copyCSV;
+  window.downloadCSV = downloadCSV;
+
 
   // ----------- Undo to initial (confirm) -----------
   async function undoToInitial(){
@@ -468,6 +484,12 @@ def compute():
         # --- Load the solver's results (must contain 'Section' & 'Assigned Professor') ---
         result_df = frontend_output_df
 
+        try:
+            full_result_df = pd.read_excel(RESULT_FILE)  # this is the original sections format
+            full_result_df.to_csv(RESULT_CSV_FILE, index=False)
+        except Exception as e:
+            app.logger.exception("Failed to create CSV from Excel: %s", e)
+
         # --- Build metadata for constraint checks / warnings (Campus, Time, key) ---
         sections_meta_df = data_process.process_csv_sections(tmp_sections)
         prefs_df         = data_process.process_csv_professors(sections_meta_df,tmp_prefs)  # normalized: name, max_sections, possible_courses
@@ -488,7 +510,7 @@ def compute():
         return jsonify({
             "message": "Matching complete.",
             "table_html": table_html,
-            "warnings": [],     
+            "warnings": [],
             "metrics": metrics,
         })
     except Exception as e:
@@ -504,8 +526,8 @@ the computation.
 """
 @app.route("/download")
 def download():
-    if os.path.exists(RESULT_FILE):
-        return send_file(RESULT_FILE, as_attachment=True)
+    if os.path.exists(RESULT_CSV_FILE):
+        return send_file(RESULT_CSV_FILE, as_attachment=True)
     return "No result file available", 404
 
 
@@ -517,3 +539,4 @@ app.add_url_rule("/undo_to_initial", view_func=undo_to_initial, methods=["POST"]
 # ---------------- MAIN ----------------
 if __name__ == '__main__':
     app.run(debug=True)
+
