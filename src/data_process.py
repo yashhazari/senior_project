@@ -39,12 +39,10 @@ def process_solution_download_output(prof_sec_assignment, section_df, professor_
         (section_df_output['Seats Available'] != 'Canceled')
     ]
 
-    download_output = section_df_output
+    download_output = section_df_output.copy(deep=True)
 
     # Data processing for frontend output to make it look nice
     frontend_output = process_frontend_output(section_df_output)
-
-
     return download_output, frontend_output
 
 def process_frontend_output(section_df):
@@ -282,7 +280,12 @@ manual edit changes.
 """
 def merge_edited_changes(dataframe,result_path="result_output.csv"):
     download_output_df = pd.read_csv(result_path)
-    download_output_df["Instructor(s)"] = dataframe["Assigned Professor"]
+    professor_name_column_index = dataframe.columns.get_loc('Assigned Professor')
+
+    for index,row in download_output_df.iterrows():
+        row["Instructor(s)"] = dataframe.iloc[index,professor_name_column_index]
+
+    
     download_output_df.to_csv(result_path, index=False)
     
 """
