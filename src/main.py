@@ -500,7 +500,7 @@ def compute():
 
         # --- Build metadata for constraint checks / warnings (Campus, Time, key) ---
         sections_meta_df = data_process.process_csv_sections(tmp_sections)
-        prefs_df         = data_process.process_csv_professors(sections_meta_df,tmp_prefs)  # normalized: name, max_sections, possible_courses
+        prefs_df         = data_process.process_csv_professors_manual_edits(tmp_prefs)  # normalized: name, max_sections, possible_courses
 
         # --- Initialize manual edits (provides dropdown options & warnings hooks) ---
         prof_names = prefs_df["name"].dropna().astype(str).str.strip().unique().tolist()

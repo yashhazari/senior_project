@@ -55,11 +55,9 @@ def process_frontend_output(section_df):
         if col in section_df.columns:
             section_df.drop(col, axis=1, inplace=True)
 
-    
     # Rename columns
     section_df = section_df.rename(columns={"Course and Section": "Section", "Inst Type": "Type", "Camp Code": "Campus", "Crd Hrs": "Credits", 
                                             "Days/Times": "Times", "Instructor(s)": "Assigned Professor"})
-
 
     section_df["Assigned Professor"] = section_df["Assigned Professor"].fillna("UNASSIGNED")
     section_df = section_df.reset_index(drop=True)
@@ -112,8 +110,6 @@ def process_csv_sections(file_path=None):
 
     dataframe["Time"] = dataframe.apply(calculate_date_bitstring, axis=1)
 
-    # dataframe["Date Bitstring]
-
     """
     Creation of a new column called campus to help with location constraint
     
@@ -128,16 +124,6 @@ def process_csv_sections(file_path=None):
     dataframe = dataframe.reset_index()
     
     return dataframe
-
-# Function that needs to be ran after process_csv_professors as that function looks over assigned instructors
-def clear_classes_assigned_to_instructor(section_df):
-    section_df = section_df[(section_df["Instructor(s)"].isnull()) | 
-                         (section_df["Instructor(s)"] == "UNASSIGNED") | 
-                         (section_df["Instructor(s)"] == "ADJUNCT") ]
-
-    section_df = section_df.reset_index(drop=True)
-    return section_df
-
 
 def process_csv_professors(section_df,file_path=None):
     """
@@ -163,6 +149,14 @@ def process_csv_professors(section_df,file_path=None):
 
     return professor_df
 
+# Function that needs to be ran after process_csv_professors as that function looks over assigned instructors
+def clear_classes_assigned_to_instructor(section_df):
+    section_df = section_df[(section_df["Instructor(s)"].isnull()) | 
+                         (section_df["Instructor(s)"] == "UNASSIGNED") | 
+                         (section_df["Instructor(s)"] == "ADJUNCT") ]
+
+    section_df = section_df.reset_index(drop=True)
+    return section_df
 
 """
 Custom case function to determine the campus of the section.
@@ -280,14 +274,28 @@ manual edit changes.
 """
 def merge_edited_changes(dataframe,result_path="result_output.csv"):
     download_output_df = pd.read_csv(result_path)
-    professor_name_column_index = dataframe.columns.get_loc('Assigned Professor')
-
-    for index,row in download_output_df.iterrows():
-        row["Instructor(s)"] = dataframe.iloc[index,professor_name_column_index]
-
-    
+    download_output_df["Instructor(s)"] = dataframe["Assigned Professor"]
     download_output_df.to_csv(result_path, index=False)
-    
+
+
+"""
+Processes the csv professors for the manual edits file.
+
+The same function as process_csv_professors, except it doesn't decrement values in
+max_sections.
+"""
+def process_csv_professors_manual_edits(file_path=None):
+    path = file_path or "src/csv_files/teaching_prefs.csv"
+    professor_df = pd.read_csv(path)
+
+    # Get rid of professors who are not planning to teach any sections
+    professor_df = professor_df[professor_df['max_sections'] > 0].reset_index(drop=True)
+        
+    # Get rid of spaces in teacher preferences for easier conversion to list
+    professor_df["possible_courses"] = professor_df["possible_courses"].str.replace(" ", "")
+
+    return professor_df
+
 """
 This function is for helping with printing
 the scrollable table in main in the front end.
