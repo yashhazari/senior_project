@@ -251,6 +251,9 @@ def _check_constraints(df):
 
     # 1. Unassigned sections (LOW)
     unassigned = df[df["Assigned Professor"].isin(["", "UNASSIGNED", None])]
+    ignore = r"99|685|692|695|696|693|690|490"
+    unassigned = unassigned[~unassigned["Section"].str.contains(ignore, regex=True, na=False)]
+
     for _, r in unassigned.iterrows():
         warnings.append(("low", f"No professor assigned for {r['Section']}."))
 
