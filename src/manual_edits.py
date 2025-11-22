@@ -5,21 +5,24 @@ import re
 _current_df = None
 _edit_history = []
 _initial_state = None
+
 _available_profs = []
 _sections_meta = None
 _max_sections_by_prof = {}
-_prof_possible_courses = {}   # normalized, like "cis353"
+_prof_possible_courses = {}
 
+# ---------------- INIT ----------------
 
 def init_manual_edits(df, professor_names, sections_meta_df=None, prefs_df=None):
     """
-    Loads:
-    - current_df for editing
-    - professor dropdown list
-    - max_sections
-    - possible_courses (normalized to 'cis353')
+    Initializes:
+      - current dataframe for editing
+      - professor list
+      - max_sections
+      - preference lists
+      - metadata (Campus, Time, key)
     """
-    global _current_df, _initial_state, _edit_history
+    global _current_df, _edit_history, _initial_state
     global _available_profs, _sections_meta, _max_sections_by_prof, _prof_possible_courses
 
     _current_df = df.copy()
@@ -28,12 +31,12 @@ def init_manual_edits(df, professor_names, sections_meta_df=None, prefs_df=None)
 
     _available_profs = sorted({str(p).strip() for p in professor_names if str(p).strip()})
 
+    # max_sections + preferences
     _max_sections_by_prof = {}
     _prof_possible_courses = {}
 
-
-    # LOAD TEACHING PREFS CORRECTLY
     if prefs_df is not None and not prefs_df.empty:
+
         for _, row in prefs_df.iterrows():
             name = str(row.get("name", "")).strip()
             if not name:
@@ -45,32 +48,28 @@ def init_manual_edits(df, professor_names, sections_meta_df=None, prefs_df=None)
             except:
                 _max_sections_by_prof[name] = 0
 
-            # normalize preferences
+            # preferences (normalize: CIS353 → cis353)
             raw = str(row.get("possible_courses", ""))
             prefs = []
-
             for course in raw.split(","):
-                cleaned = (
-                    course.upper()
-                          .replace(" ", "")   # CIS 353 → CIS353
-                          .replace("\xa0", "")
-                          .strip()
-                )
+                cleaned = course.upper().replace(" ", "").strip()
                 if cleaned.startswith("CIS") and len(cleaned) >= 6:
-                    prefs.append(cleaned.lower())   # cis353
+                    prefs.append(cleaned.lower())    # cis353
 
             _prof_possible_courses[name] = prefs
 
-    # SECTION METADATA
+    # section metadata
     if sections_meta_df is not None and not sections_meta_df.empty:
         meta = sections_meta_df.copy()
-        meta["key"] = meta["Course and Section"].str.strip().str.lower()
+        meta["key"] = meta["Course and Section"].astype(str).str.strip().str.lower()
         meta["Campus"] = meta["Campus"].astype(str).str.strip()
         meta["Time"] = meta["Time"].astype(str).str.strip()
         _sections_meta = meta
     else:
         _sections_meta = None
 
+
+# ---------------- TABLE RENDER ----------------
 
 def render_editable_table(df):
     cols = list(df.columns)
@@ -122,6 +121,8 @@ def render_editable_table(df):
     return html
 
 
+# ---------------- EDIT ACTION ----------------
+
 def manual_edit():
     global _current_df, _edit_history
 
@@ -136,6 +137,7 @@ def manual_edit():
     if action not in {"remove", "adjunct", "replace"}:
         return jsonify({"error": "Invalid action."}), 400
 
+    # Save undo state
     _edit_history.append(_current_df.copy())
 
     mask = _current_df["Section"].str.strip().str.lower() == section.lower()
@@ -144,6 +146,7 @@ def manual_edit():
 
     old_prof = _current_df.loc[mask, "Assigned Professor"].iloc[0]
 
+    # perform edit
     if action == "remove":
         _current_df.loc[mask, "Assigned Professor"] = "UNASSIGNED"
         msg = f"Removed professor from {section}."
@@ -152,7 +155,7 @@ def manual_edit():
         _current_df.loc[mask, "Assigned Professor"] = "ADJUNCT"
         msg = f"Replaced professor with ADJUNCT for {section}."
 
-    else:
+    else:  # replace
         if not new_prof:
             return jsonify({"error": "Select a professor."}), 400
 
@@ -200,21 +203,17 @@ def undo_to_initial():
     })
 
 
-# THE FIX: correct course extraction
+# ---------------- HELPERS ----------------
+
 def _extract_section_course_prefix(section_str):
     """
-    Converts:
-        "353 - 01" → "cis353"
-        "101 - 02" → "cis101"
+    Example:
+      '353 - 01' -> 'cis353'
     """
     if not isinstance(section_str, str):
         return ""
-
     m = re.match(r"(\d{3})", section_str.strip())
-    if not m:
-        return ""
-
-    return ("cis" + m.group(1)).lower()
+    return ("cis" + m.group(1)).lower() if m else ""
 
 
 def _bit_segments(bitstring):
@@ -223,6 +222,7 @@ def _bit_segments(bitstring):
     bitstring = bitstring.strip()
     if bitstring == "-" or len(bitstring) < 18:
         return []
+
     segs = []
     for start in range(0, len(bitstring), 18):
         seg = bitstring[start:start+18]
@@ -243,70 +243,116 @@ def _segments_overlap(segs1, segs2):
     return False
 
 
+# ---------------- CONSTRAINT CHECKING ----------------
+
 def _check_constraints(df):
     warnings = []
+    seen = set()
 
-    # unassigned
+    # 1. Unassigned sections (LOW)
     unassigned = df[df["Assigned Professor"].isin(["", "UNASSIGNED", None])]
-    ignore = r"99|685|692|695|696|693|690|490"
-    unassigned = unassigned[~unassigned["Section"].str.contains(ignore, regex=True, na=False)]
     for _, r in unassigned.iterrows():
         warnings.append(("low", f"No professor assigned for {r['Section']}."))
 
-    # overload
-    counts = df["Assigned Professor"].value_counts()
-    for prof, count in counts.items():
-        if prof not in _max_sections_by_prof:
-            continue
-        max_allowed = _max_sections_by_prof[prof]
-        if count > max_allowed:
-            warnings.append(("medium", f"Overload: {prof} assigned {count} (max {max_allowed})."))
+    # 2. Overload (MEDIUM)
+    if _max_sections_by_prof:
+        counts = df["Assigned Professor"].value_counts()
+        for prof, count in counts.items():
+            if prof in _max_sections_by_prof:
+                max_allowed = _max_sections_by_prof[prof]
+                if count > max_allowed:
+                    warnings.append(("medium", f"Overload: {prof} assigned {count} (max {max_allowed})."))
 
-    # underload
+    # 3. Underload (LOW)
     for prof, max_allowed in _max_sections_by_prof.items():
         assigned = int((df["Assigned Professor"] == prof).sum())
         if assigned < max_allowed:
             warnings.append(("low", f"{prof} underloaded: {assigned} of {max_allowed}."))
 
-    # PREFERENCE MISMATCH
-    for _, row in df.iterrows():
-        prof = row["Assigned Professor"]
-        if prof not in _prof_possible_courses:
-            continue
+    # 4. Preference mismatch (LOW)
+    for _, r in df.iterrows():
+        prof = r["Assigned Professor"]
         if prof in ["UNASSIGNED", "ADJUNCT", ""]:
             continue
+        if prof not in _prof_possible_courses:
+            continue
 
-        section_prefix = _extract_section_course_prefix(row["Section"])   # cis353
+        section_prefix = _extract_section_course_prefix(r["Section"])
         prefs = _prof_possible_courses.get(prof, [])
 
         if prefs and section_prefix not in prefs:
-            warnings.append(("low",
-                f"{prof} assigned {row['Section']} — not in their listed preferences."
-            ))
+            warnings.append(("low", f"{prof} assigned {r['Section']} — not in their listed preferences."))
+
+    # 5. Time + location conflicts (HIGH)
+    if _sections_meta is not None and not _sections_meta.empty:
+        for prof in df["Assigned Professor"].unique():
+            if prof in ["UNASSIGNED", "ADJUNCT", ""]:
+                continue
+
+            sec_keys = [str(s).lower() for s in df[df["Assigned Professor"] == prof]["Section"]]
+            meta = _sections_meta[_sections_meta["key"].isin(sec_keys)].drop_duplicates("key")
+            rows = meta.to_dict("records")
+
+            for i in range(len(rows)):
+                for j in range(i+1, len(rows)):
+                    r1, r2 = rows[i], rows[j]
+                    s1, s2 = r1["Course and Section"], r2["Course and Section"]
+                    campus1, campus2 = r1.get("Campus", ""), r2.get("Campus", "")
+                    segs1, segs2 = _bit_segments(r1.get("Time", "")), _bit_segments(r2.get("Time", ""))
+
+                    if not segs1 or not segs2:
+                        continue
+
+                    if _segments_overlap(segs1, segs2):
+                        warnings.append(("high", f"Time conflict: {prof} has classes {s1} and {s2} overlapping."))
+
+                        if campus1 and campus2 and campus1 != campus2:
+                            warnings.append(("high",
+                                f"Location conflict: {prof} has {s1} ({campus1}) and {s2} ({campus2}) at same time."
+                            ))
 
     return _rank_warnings(warnings)
 
 
+# ---------------- RANKED WARNING OUTPUT ----------------
+
 def _rank_warnings(warns):
     ranked = {"high": [], "medium": [], "low": []}
-    for lvl, msg in warns:
-        ranked[lvl].append(msg)
+    for lvl, text in warns:
+        ranked[lvl].append(text)
 
     out = []
+
     if ranked["high"]:
-        out.append("<div class='alert alert-danger'><ul>" +
-                   "".join(f"<li>{x}</li>" for x in ranked["high"]) +
-                   "</ul></div>")
+        out.append(
+            "<div class='alert alert-danger border-4 border-danger shadow-sm p-3 mb-4'>"
+            "<h4 class='fw-bold text-danger-emphasis'> Critical Conflicts — Must Fix Immediately</h4><hr>"
+            "<ul class='mb-0'>" +
+            "".join(f"<li><strong>{w}</strong></li>" for w in ranked["high"]) +
+            "</ul></div>"
+        )
+
     if ranked["medium"]:
-        out.append("<div class='alert alert-warning'><ul>" +
-                   "".join(f"<li>{x}</li>" for x in ranked["medium"]) +
-                   "</ul></div>")
+        out.append(
+            "<div class='alert alert-warning border-3 border-warning-subtle shadow-sm p-3 mb-3'>"
+            "<h5 class='fw-bold text-warning-emphasis'> Medium Priority — Workload / Overload</h5><hr>"
+            "<ul class='mb-0'>" +
+            "".join(f"<li>{w}</li>" for w in ranked["medium"]) +
+            "</ul></div>"
+        )
+
     if ranked["low"]:
-        out.append("<div class='alert alert-info'><ul>" +
-                   "".join(f"<li>{x}</li>" for x in ranked["low"]) +
-                   "</ul></div>")
+        out.append(
+            "<div class='alert alert-info border-2 border-info-subtle shadow-sm p-3'>"
+            "<h6 class='fw-bold text-info-emphasis'> Low Priority — Minor or Informational</h6><hr>"
+            "<ul class='mb-0'>" +
+            "".join(f"<li>{w}</li>" for w in ranked["low"]) +
+            "</ul></div>"
+        )
+
     return out
 
 
 def get_current_df():
     return _current_df
+
