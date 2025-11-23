@@ -1,4 +1,6 @@
-## Items that must be installed
+# README
+
+## Items That Must Be Installed
 
 - Google OR Tools
 
@@ -12,7 +14,11 @@
 
 - Remove the credit hours switch from checking sections
 
-- Warning for too many preps
+- Rework credits for lab courses
+
+- Add constraints/professor preferences
+
+- Use of previous semesters
 
 ## Google OR Tools Info
 
@@ -26,7 +32,7 @@
 
 ## Git Management System
 
-Branches in use:
+Our git workflow will consist of 5 main branches. Each of these may contain sub-branches, but they will all be able to fit into one of these categories and be connected to that branch.
 
 - Stable: Finalized code that produces a working output. 
 
@@ -34,10 +40,6 @@ Branches in use:
 
 - Development: Where all of the code first goes to be tested and worked on that we show Dr. Adams during our meetings.
 
-- Documentation: Branch for adding comments to code
+- Documentation: Branch for all commenting and document work in the code repository.
 
 - Enhancement: Branch for testing and revewing specific sections of code. 
-
-
-
-
