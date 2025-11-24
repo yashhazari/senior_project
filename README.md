@@ -12,15 +12,15 @@
 
 ## Current Implementation Of Constraints & Warnings
 
-- Time Constraint: Checks if a professor is assigned two classes with overlapping meeting times. Will produce a warning for Time Conflicts.
+- Time Constraint: Prevents a solution where a professor is assigned two classes with overlapping meeting times. Will produce a warning for Time Conflicts.
 
-- Location Constraint: Checks if a professor has two classes at the same time at different locations. Will produce a warning for Location Conflicts.
+- Location Constraint: Prevents a solution where a professor has two classes back to back on different campuses. Will produce a warning for Location Conflicts to ensure professors have enough time to travel between classes.
 
-- Overload & Underload Constraint: Checks if a  professor exceeds or doesnt exceed their sections limit of courses. Will produce a warning for either underload or overload. 
+- Overload & Underload Constraint: Prioritizes a solution where professors teach their section limit. Will produce a warning when professors exceed or below their sections limit of courses. 
+
+- Preference Mismatch Objective Function and Warning: Finds the best solution where professors are teaching their preferred classes, where their first listed classes have a higher reward value. Will produce a warning when a professor is assigned to a course that is not listed in their preferences that is found within the teaching preferences file. 
 
 - Unassigned Sections Warning: Warning for when a section is unassigned.
-
-- Preference Mismatch Warning: Warning for when a professor is assigned to a course that is not listed in their preferences that is found within the teaching preferences file. 
 
 - Duplicate Assignment Warning: Warning when same professor and section appear twice in the table.
 
@@ -41,11 +41,9 @@
 
 ## Future Work
 
-- Remove the credit hours switch from checking sections
+- Rework the amount of sections teaching to amount of credits teaching (as each section has the same value in terms of credits to the solver)
 
-- Rework credits for lab courses
-
-- Add constraints/professor preferences
+- Add more constraints/professor accomodations
 
 - Use of previous semesters
 
