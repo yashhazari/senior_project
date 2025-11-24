@@ -51,8 +51,31 @@
 
 ## Google OR Tools Info
 
-(insert info here)
+Google OR Tools is an open source suite that focuses on finding the best solution for a problem out of many possible solutions. We use the constraint programming library (CP-SAT) for our code that has its own solver with its own algorithms and a model where we customize it for our problem.
 
+Constraint programming focuses on programming restrictions and rules to the model where the solver then takes the model and finds the solution to it. The algorithms of how it finds the solution are done by the library and don't matter to us. What we care about is how we program the constraints to best represent our course-assignment program.
+
+You can find the installation for OR-Tools Python here:
+https://developers.google.com/optimization/install
+
+<u>Common Constraint/Model Functions used in code</u>:
+
+Add() - Function that implements a rule to the model by finding a solution where the input boolean expression is true.
+
+AddAtMostOne() - Function that takes in a list of boolean literals where at most one of these literals can be true.
+
+maximize() - Objective function where the solver tries to find the solution with the greatest value for the input
+
+
+<u>Documentation</u>:
+
+https://developers.google.com/optimization/reference/python/sat/python/cp_model#cp_model.CpSolver (Simpler to read documentation)
+
+https://or-tools.github.io/docs/pdoc/ortools/sat/python/cp_model.html (Contains all the functions)
+
+https://github.com/google/or-tools/tree/main/ortools/sat/docs (Contains helpful descriptions on how to use the functions)
+
+https://developers.google.com/optimization/scheduling/employee_scheduling (A helpful example similar to our program)
 
 ## Deployment Info
 
