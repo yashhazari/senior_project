@@ -56,19 +56,18 @@
 
 ## Deployment Info
 
-(insert info here)
-
+The website is deployed to the site https://profpair.onrender.com using Render's free deployment option.  The computational power for the free version is highly limited, so if more CPU is required, the plan will need to be upgraded to a paid version.  All of the files required for deploying using render can be found in the render_development folder of the repository.  Any time a commit is made to the "stable" branch, the deployed site will automatically update (may take some time, but usually quite fast).
 
 ## Git Management System
 
-Our git workflow will consist of 5 main branches. Each of these may contain sub-branches, but they will all be able to fit into one of these categories and be connected to that branch.
+Our git workflow consists of 5 main branches:
 
 - Stable: Finalized code that produces a working output. 
 
-- Approved: Code that gets approved by Dr. Adams that will be pushed to Stable.
+- Approved: Code that has been approved by a second member of the team (one who didn't work on it), but hasn't been approved by the client yet.
 
-- Development: Where all of the code first goes to be tested and worked on that we show Dr. Adams during our meetings.
+- Development: Where all of the code first goes to be tested and worked on.
 
 - Documentation: Branch for all commenting and document work in the code repository.
 
-- Enhancement: Branch for testing and revewing specific sections of code. 
+- Enhancement: Branch for testing and reviewing specific sections of code. 
