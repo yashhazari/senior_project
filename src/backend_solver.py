@@ -45,7 +45,7 @@ class backend_solver_obj():
         self.schedule = None
 
         self.sections_path = sections_path
-        self. prefs_path = prefs_path
+        self.prefs_path = prefs_path
         self.output_path = output_path
     
     def run_model(self):

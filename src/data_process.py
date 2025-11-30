@@ -251,7 +251,7 @@ This function is similar to the previous
 function for calculating the days; except, this
 function calculates the hours that the class is
 occurring at.  So if a class goes from 8am - 9am,
-the 6th bit, 1st of these 13 bits, would be a 1.
+the 6th bit or the 1st bit of the 13 bits, would be a 1.
 """
 def helper_calculate_last_13_bits(row_time_string):
     time_string_length = len(row_time_string)

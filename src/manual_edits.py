@@ -242,6 +242,16 @@ def _segments_overlap(segs1, segs2):
                 return True
     return False
 
+def _segments_back_to_back(segs1, segs2):
+    for seg1_day, seg1_time in segs1:
+        for seg2_day, seg2_time in segs2:
+            if seg1_day & seg2_day:
+                seg1_hours_surrounding_class = ((seg1_time << 1) | (seg1_time >> 1) | seg1_time) ^ seg1_time
+
+                if seg1_hours_surrounding_class & seg2_time:
+                  return True
+                
+    return False
 
 # ---------------- CONSTRAINT CHECKING ----------------
 
@@ -309,10 +319,13 @@ def _check_constraints(df):
                     if _segments_overlap(segs1, segs2):
                         warnings.append(("high", f"Time conflict: {prof} has classes {s1} and {s2} overlapping."))
 
-                        if campus1 and campus2 and campus1 != campus2:
-                            warnings.append(("high",
-                                f"Location conflict: {prof} has {s1} ({campus1}) and {s2} ({campus2}) at same time."
-                            ))
+                    else:  
+                        if campus1 and campus2:
+                            if campus1 != campus2 and campus1 != "No Location" and campus2 != "No Location":
+                                if _segments_back_to_back(segs1, segs2):
+                                        warnings.append(("high",
+                                            f"Location conflict: {prof} has {s1} ({campus1}) and {s2} ({campus2}) back to back."
+                                        ))
 
     return _rank_warnings(warnings)
 
