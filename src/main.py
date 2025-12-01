@@ -499,7 +499,7 @@ def compute():
         result_df = frontend_output_df
 
         # --- Build metadata for constraint checks / warnings (Campus, Time, key) ---
-        sections_meta_df = data_process.process_csv_sections(tmp_sections)
+        sections_meta_df, meta_removed_df = data_process.process_csv_sections(tmp_sections)
         prefs_df         = data_process.process_csv_professors_manual_edits(tmp_prefs)  # normalized: name, max_sections, possible_courses
 
         # --- Initialize manual edits (provides dropdown options & warnings hooks) ---

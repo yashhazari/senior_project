@@ -168,3 +168,15 @@ def create_prof_preference_matrix(section_dataframe, professor_dataframe):
 
     return pref_matrix
 
+# Returns force assignments for the solver
+def return_preassigned_instructor_data(section_df, professor_df):
+    pre_assigned_sections = []
+    professor_dict = {str(professor_name):professor_index for professor_index,professor_name in enumerate(professor_df["name"])}
+
+    for index, row in section_df.iterrows():
+        assigned_prof = row["Instructor(s)"]
+        if assigned_prof != "UNASSIGNED" or assigned_prof != "ADJUNCT" or not assigned_prof.isnull():
+            if assigned_prof in professor_dict:
+                pre_assigned_sections.append((professor_dict[assigned_prof],index))
+
+    return pre_assigned_sections

@@ -1,7 +1,7 @@
 import pandas as pd
 from ortools.sat.python import cp_model
-from data_process import process_csv_files, process_solution_download_output, process_frontend_output
-from helper_calculations import find_time_sections, create_prof_preference_matrix
+from data_process import process_csv_files, process_solution_download_output
+from helper_calculations import find_time_sections, create_prof_preference_matrix, return_preassigned_instructor_data
 
 
 """
@@ -38,6 +38,7 @@ class backend_solver_obj():
         # Computed Constraint Variables
         self.conflicting_time_sections_dict, self.conflicting_location_pairs = find_time_sections(self.section_dataframe)
         self.pref_matrix = create_prof_preference_matrix(self.section_dataframe, self.professor_dataframe)
+        self.preassigned_classes = return_preassigned_instructor_data(self.section_dataframe, self.professor_dataframe)
 
         # Flag that when enabled, will run the model with relaxed constraints to find a close solution
         self.fail_safe = False
@@ -62,6 +63,11 @@ class backend_solver_obj():
         # This sections adds the constraint where a section needs to be assigned at most 1 professor
         for s in self.all_sections:
             model.AddAtMostOne(self.schedule[(p, s)] for p in self.all_professors)
+
+        for preassigned_class in self.preassigned_classes:
+            preassigned_prof = preassigned_class[0]
+            preassigned_section = preassigned_class[1]
+            model.add(self.schedule[(preassigned_prof,preassigned_section)] == 1)            
 
         # Maximum Sections Constraint
         max_sections_index = self.professor_dataframe.columns.get_loc('max_sections')

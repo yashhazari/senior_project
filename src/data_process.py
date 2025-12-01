@@ -9,9 +9,8 @@ functions.
 """
 
 def process_csv_files(sections_path,pref_path):
-    section_df = process_csv_sections(sections_path)
-    professors_df = process_csv_professors(section_df,pref_path)
-    section_df = clear_classes_assigned_to_instructor(section_df)
+    section_df, removed_df = process_csv_sections(sections_path)
+    professors_df = process_csv_professors(removed_df,pref_path)
     return section_df,professors_df
 
 def process_solution_download_output(prof_sec_assignment, section_df, professor_df, sections_file_path=None):
@@ -76,14 +75,15 @@ def process_csv_sections(file_path=None):
     dataframe = dataframe.reset_index(drop=True)
 
     # Filter out canceled courses
-    dataframe = dataframe[
-        (dataframe['Seats Available'] != 'Canceled')
-    ]
+    mask_canceled = (dataframe['Seats Available'] == 'Canceled')
+    canceled_courses_df = dataframe[mask_canceled]
+    dataframe = dataframe[~mask_canceled]
 
     # Get rid of specific sections that don't need assignment
     mask_of_unassigned_sections = dataframe["Course and Section"].str.contains(
         '99|685|692|695|696|693|690|490', regex=True
     )
+    unnecessary_sections_df = dataframe[mask_of_unassigned_sections]
     dataframe = dataframe[~mask_of_unassigned_sections]
 
     # Get rid of columns that won't help the solver (drop only if present)
@@ -121,11 +121,13 @@ def process_csv_sections(file_path=None):
     # Get the course number of the course without the section
     dataframe["Course_Num"] = "CIS" + dataframe["Course and Section"].str[0:3]
 
-    dataframe = dataframe.reset_index()
-    
-    return dataframe
 
-def process_csv_professors(section_df,file_path=None):
+    dataframe = dataframe.reset_index()
+    removed_courses_df = pd.concat([canceled_courses_df, unnecessary_sections_df])
+
+    return dataframe, removed_courses_df
+
+def process_csv_professors(removed_course_df, file_path=None):
     """
     Processes the teaching preferences csv for the list of professors and number of sections they'll teach
     If a file path is provided, use it; otherwise fall back to 'src/csv_files/teaching_prefs.csv'.
@@ -133,9 +135,9 @@ def process_csv_professors(section_df,file_path=None):
     path = file_path or "src/csv_files/teaching_prefs.csv"
     professor_df = pd.read_csv(path)
 
-    # Decrements max_sections value if an instructor is already assigned sections based on the sections csv
+    # Decrements max_sections value if an instructor is already assigned a section with sections unrecognized in the solver
     professor_dict = {str(professor_name):professor_index for professor_index,professor_name in enumerate(professor_df["name"])}
-    for instructor in section_df["Instructor(s)"]:
+    for instructor in removed_course_df["Instructor(s)"]:
         if instructor in professor_dict:
             professor_index = professor_dict[instructor]
             max_sections_index = professor_df.columns.get_loc('max_sections')
@@ -148,15 +150,6 @@ def process_csv_professors(section_df,file_path=None):
     professor_df["possible_courses"] = professor_df["possible_courses"].str.replace(" ", "")
 
     return professor_df
-
-# Function that needs to be ran after process_csv_professors as that function looks over assigned instructors
-def clear_classes_assigned_to_instructor(section_df):
-    section_df = section_df[(section_df["Instructor(s)"].isnull()) | 
-                         (section_df["Instructor(s)"] == "UNASSIGNED") | 
-                         (section_df["Instructor(s)"] == "ADJUNCT") ]
-
-    section_df = section_df.reset_index(drop=True)
-    return section_df
 
 """
 Custom case function to determine the campus of the section.
@@ -305,7 +298,7 @@ def print_section_dataframe():
     pd.set_option('display.max_columns', None)
     pd.set_option('display.width', 1000)
     pd.set_option('display.max_colwidth', None)
-    print(process_csv_sections())
+    print(process_csv_sections()[0])
 
 """
 This function is for helping with printing
