@@ -327,6 +327,18 @@ def _check_constraints(df):
                                             f"Location conflict: {prof} has {s1} ({campus1}) and {s2} ({campus2}) back to back."
                                         ))
 
+    # 6. Teaching too many preps check (LOW)
+    all_assigned_professors = df["Assigned Professor"].unique().tolist()
+    prof_prep_dict = {str(professor):set() for professor in all_assigned_professors}
+    for _, row in df.iterrows():
+        row_professor = row["Assigned Professor"]
+        if row_professor != "UNASSIGNED" or row_professor != "ADJUNCT":
+            prof_prep_dict[row_professor].add(str(row["Section"])[:3])
+    
+    for professor_key in prof_prep_dict:
+        if len(prof_prep_dict[professor_key]) >= 3:
+            warnings.append(("low", f"Too many preps conflict: {professor_key} is teaching 3 or more preps ({prof_prep_dict[professor_key]}) ."))
+
     return _rank_warnings(warnings)
 
 

@@ -168,7 +168,7 @@ def create_prof_preference_matrix(section_dataframe, professor_dataframe):
 
     return pref_matrix
 
-# Returns force assignments for the solver
+# Returns preset assignments already in the csv for the solver
 def return_preassigned_instructor_data(section_df, professor_df):
     pre_assigned_sections = []
     professor_dict = {str(professor_name):professor_index for professor_index,professor_name in enumerate(professor_df["name"])}
