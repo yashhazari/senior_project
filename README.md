@@ -83,9 +83,9 @@ The website is deployed to the site https://profpair.onrender.com using Render's
 
 Our git workflow consists of 5 main branches:
 
-- Stable: Finalized code that produces a working output. 
+- Stable: Finalised code that the client has approved.
 
-- Approved: Code that has been approved by a second member of the team (one who didn't work on it), but hasn't been approved by the client yet.
+- Approved: Code that a second member has approved of the team (one who didn't work on it), but hasn't been approved by the client yet.
 
 - Development: Where all of the code first goes to be tested and worked on.
 
