@@ -180,3 +180,13 @@ def return_preassigned_instructor_data(section_df, professor_df):
                 pre_assigned_sections.append((professor_dict[assigned_prof],index))
 
     return pre_assigned_sections
+
+# Returns dictionary mapping of courses to section indices (Course Ex: CIS 163 | Section Ex: CIS 163 - 01)
+def create_course_to_section_mapping(section_df):
+    courses = section_df["Course_Num"].unique()
+    course_to_sections_mapping = {course: [] for course in courses}
+    for index, row in section_df.iterrows():
+        row_course = row["Course_Num"]
+        course_to_sections_mapping[row_course].append(index)
+    
+    return course_to_sections_mapping

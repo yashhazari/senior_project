@@ -332,7 +332,7 @@ def _check_constraints(df):
     prof_prep_dict = {str(professor):set() for professor in all_assigned_professors}
     for _, row in df.iterrows():
         row_professor = row["Assigned Professor"]
-        if row_professor != "UNASSIGNED" or row_professor != "ADJUNCT":
+        if row_professor != "UNASSIGNED" and row_professor != "ADJUNCT":
             prof_prep_dict[row_professor].add(str(row["Section"])[:3])
     
     for professor_key in prof_prep_dict:

@@ -1,7 +1,7 @@
 import pandas as pd
 from ortools.sat.python import cp_model
 from data_process import process_csv_files, process_solution_download_output
-from helper_calculations import find_time_sections, create_prof_preference_matrix, return_preassigned_instructor_data
+from helper_calculations import find_time_sections, create_prof_preference_matrix, return_preassigned_instructor_data, create_course_to_section_mapping
 
 
 """
@@ -39,6 +39,7 @@ class backend_solver_obj():
         self.conflicting_time_sections_dict, self.conflicting_location_pairs = find_time_sections(self.section_dataframe)
         self.pref_matrix = create_prof_preference_matrix(self.section_dataframe, self.professor_dataframe)
         self.preassigned_classes = return_preassigned_instructor_data(self.section_dataframe, self.professor_dataframe)
+        self.course_to_section_mapping = create_course_to_section_mapping(self.section_dataframe)
 
         # Flag that when enabled, will run the model with relaxed constraints to find a close solution
         self.fail_safe = False
@@ -69,29 +70,46 @@ class backend_solver_obj():
             preassigned_section = preassigned_class[1]
             model.add(self.schedule[(preassigned_prof,preassigned_section)] == 1)            
 
-        # Maximum Sections Constraint
+        # Maximum Sections Constraint and Objective variables(Preps,Classes Assigned)
         max_sections_index = self.professor_dataframe.columns.get_loc('max_sections')
         max_sections_assigned = []
         total_sections_assigned = []
+        too_many_preps_assigned = []
 
         for p in self.all_professors:
             assigned = [self.schedule[(p, s)] for s in self.all_sections]
             num_assigned_sections = sum(assigned)
             max_num_sections = int(self.professor_dataframe.iloc[p,max_sections_index])
 
+            # Limit teaching preps constraint (preps < 3)
+            prof_course_prep_var = []
+            for course in self.course_to_section_mapping:
+                is_teaching_course_bool = model.NewBoolVar(f"p{p}_is_teaching_{course}")
+                prof_course_amount = [self.schedule[(p, s)] for s in self.course_to_section_mapping[course]]
+
+                model.Add(sum(prof_course_amount) > 0).OnlyEnforceIf(is_teaching_course_bool)
+                model.Add(sum(prof_course_amount) == 0).OnlyEnforceIf(~is_teaching_course_bool)
+                prof_course_prep_var.append(is_teaching_course_bool)
+            num_preps = sum(prof_course_prep_var)
+
+            prof_many_preps_bool = model.NewBoolVar(f"p{p}_is_teaching_too_many_preps")
+            model.Add(num_preps >= 3).OnlyEnforceIf(prof_many_preps_bool)
+            model.Add(num_preps < 3).OnlyEnforceIf(~prof_many_preps_bool)
+
+            too_many_preps_assigned.append(prof_many_preps_bool)
+
             # Fail safe constraint in case we can't find a solution with professors teaching their max sections
             if self.fail_safe:
                 model.Add(num_assigned_sections <= max_num_sections)
 
                 prof_at_max_sec_var = model.NewBoolVar(f"p{p}_is_at_max_sec")
-
-                # Condition assignment for prof_at_max_sec_var 
                 model.Add(num_assigned_sections == max_num_sections).OnlyEnforceIf(prof_at_max_sec_var)
                 model.Add(num_assigned_sections < max_num_sections).OnlyEnforceIf(~prof_at_max_sec_var)
 
                 max_sections_assigned.append(prof_at_max_sec_var)
                 total_sections_assigned.append(num_assigned_sections)
             else:
+                # Otherwise, make sure that professors get their required sections
                 model.Add(num_assigned_sections == max_num_sections)
 
         # Time Constraint and Location Constraint
@@ -104,26 +122,24 @@ class backend_solver_obj():
                 model.AddAtMostOne([self.schedule[(p,conflicting_pair[0])], self.schedule[(p,conflicting_pair[1])]])
 
         # Objective functions
+        pref_obj = sum(
+                    self.pref_matrix[p][s] * self.schedule[(p, s)]
+                    for p in self.all_professors
+                    for s in self.all_sections
+                )
+        
+        prep_obj_punishment = sum(too_many_preps_assigned) * -5
+
         if not self.fail_safe:
             model.maximize(
-                sum(
-                    self.pref_matrix[p][s] * self.schedule[(p, s)]
-                    for p in self.all_professors
-                    for s in self.all_sections
-                )
+                pref_obj + prep_obj_punishment
             )
-        else:
-            pref_obj = sum(
-                    self.pref_matrix[p][s] * self.schedule[(p, s)]
-                    for p in self.all_professors
-                    for s in self.all_sections
-                )
-            
+        else:            
             max_sections_assigned_obj = sum(max_sections_assigned)
             total_sections_assigned_obj = sum(total_sections_assigned)
 
             model.maximize(
-                (3*pref_obj) + max_sections_assigned_obj + total_sections_assigned_obj
+                (3*pref_obj) + max_sections_assigned_obj + total_sections_assigned_obj + prep_obj_punishment
             )
 
 
@@ -173,5 +189,6 @@ class backend_solver_obj():
     
 # --- Only used for testing backend_solver file independently from other files ---
 if __name__ == "__main__":
+    backend_solver_compute()
     pass
 
