@@ -11,7 +11,7 @@ the automatic scheduler from the input files.
 """
 
 """
-THis function is where all of the OR Tools computation
+This function is where all of the OR Tools computation
 is done.  There are sections to it, but due to routing
 the app to do all of the computation after one button
 press, it has to be routed to one spot.
@@ -35,7 +35,7 @@ class backend_solver_obj():
         self.all_sections = range(self.num_sections)
         self.all_professors = range(self.num_professors)
 
-        # Computed Constraint Variables
+        # Computed Helper Data Structures
         self.conflicting_time_sections_dict, self.conflicting_location_pairs = find_time_sections(self.section_dataframe)
         self.pref_matrix = create_prof_preference_matrix(self.section_dataframe, self.professor_dataframe)
         self.preassigned_classes = return_preassigned_instructor_data(self.section_dataframe, self.professor_dataframe)
@@ -43,9 +43,11 @@ class backend_solver_obj():
 
         # Flag that when enabled, will run the model with relaxed constraints to find a close solution
         self.fail_safe = False
+
         self.solver = None
         self.schedule = None
 
+        # Paths of files
         self.sections_path = sections_path
         self.prefs_path = prefs_path
         self.output_path = output_path
@@ -65,6 +67,7 @@ class backend_solver_obj():
         for s in self.all_sections:
             model.AddAtMostOne(self.schedule[(p, s)] for p in self.all_professors)
 
+        # Constraint that forces assignments already in the solver
         for preassigned_class in self.preassigned_classes:
             preassigned_prof = preassigned_class[0]
             preassigned_section = preassigned_class[1]
@@ -189,6 +192,6 @@ class backend_solver_obj():
     
 # --- Only used for testing backend_solver file independently from other files ---
 if __name__ == "__main__":
-    backend_solver_compute()
+    # backend_solver_compute()
     pass
 

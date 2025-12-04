@@ -1,6 +1,14 @@
 from data_process import *
 import pandas as pd
 
+"""
+This python file holds helpful calculation and creation of data structures used by the solver.
+
+The data structures are then used to create a couple of the constraints
+
+"""
+
+
 # Dictionary of sections that conflict with eachother based on their time
 conflicting_time_sections_dict = {}
 
@@ -11,7 +19,6 @@ conflicting_location_sections = {}
 This function is a helper function that creates a dictionary of lists that contains conflicting sections.
 
 So a professor is unable to teach sections under the same list as it would break a hard constraint.
-
 """
 def find_time_sections(sections_dataframe):
     for day in range(5):

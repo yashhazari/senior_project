@@ -8,19 +8,41 @@ through by the OR tools solver, and our other
 functions.
 """
 
+"""
+Function that returns filtered dataframes for the solver.
+
+IMPORTANT:
+Since this function controls what goes into the solver,
+any rows/sections/professors that are filtered out of processing
+will not be included in the computing assignment. This could leave
+into unexpected behaviors if this is not kept in mind. 
+
+Check the processing functions to see what rows are filtered out.
+
+"""
 def process_csv_files(sections_path,pref_path):
     section_df, removed_df = process_csv_sections(sections_path)
     professors_df = process_csv_professors(removed_df,pref_path)
     return section_df,professors_df
 
+"""
+Function that returns two section dataframes: One given to the user
+when the user downloads the assignment and one to be displayed for
+the frontend table.
+
+-The downloaded dataframe has the original columns, drops duplicate
+sections, and applies the assignment from the solver.
+
+-The frontend dataframe starts from the downloaded dataframe and cuts
+down and renames columns.
+
+"""
 def process_solution_download_output(prof_sec_assignment, section_df, professor_df, sections_file_path=None):
     sections_path = sections_file_path or "src/csv_files/sections.csv"
     section_df_output = pd.read_csv(sections_path)
 
     section_df_output.drop_duplicates(inplace=True)
     section_df_output = section_df_output.reset_index(drop=True)
-
-    # Row index [0] and then their index on the original df [1]
 
     for assignment_index, assignment in enumerate(prof_sec_assignment):
         professor_idx,section_idx = assignment
@@ -63,8 +85,18 @@ def process_frontend_output(section_df):
     return section_df
 
 """
-This function is used to clean up the sections
-csv file that the user uploads.
+This function processes the inputted sections
+csv file that the user uploads by cleaning up rows and
+adding columns to help with the solver.
+
+The clean up includes:
+-Filtering out duplicate classes
+
+-Filtering out classes that have 'Cancelled' in the 'Seats Available' column
+
+-Filters out specific sections that the solver shouldn't be concerned with
+(classes with 99,685,692,695,696,693,690,490)
+
 """
 def process_csv_sections(file_path=None):
     path = file_path or "src/csv_files/sections.csv"
@@ -127,11 +159,17 @@ def process_csv_sections(file_path=None):
 
     return dataframe, removed_courses_df
 
+"""
+This functions cleans up the inputted professors csv by filtering out
+professors who don't need anymore classes assigned to them and decrements
+the max_sections value for sections already in the sections.csv.
+
+Note:
+Any preset assignments outside of the filtered out rows (removed_course_df) 
+are handled later in the solver functions.
+
+"""
 def process_csv_professors(removed_course_df, file_path=None):
-    """
-    Processes the teaching preferences csv for the list of professors and number of sections they'll teach
-    If a file path is provided, use it; otherwise fall back to 'src/csv_files/teaching_prefs.csv'.
-    """
     path = file_path or "src/csv_files/teaching_prefs.csv"
     professor_df = pd.read_csv(path)
 
@@ -292,8 +330,8 @@ def process_csv_professors_manual_edits(file_path=None):
     return professor_df
 
 """
-This function is for helping with printing
-the scrollable table in main in the front end.
+This function is helpful for printing the sections dataframe
+going into the solver.
 """
 def print_section_dataframe():
     pd.set_option('display.max_rows', None)
@@ -303,8 +341,8 @@ def print_section_dataframe():
     print(process_csv_sections()[0])
 
 """
-This function is for helping with printing
-the scrollable table in main in the front end.
+This function is helpful for printing the professors dataframe
+going into the solver.
 """
 def print_professor_dataframe():
     pd.set_option('display.max_rows', None)
