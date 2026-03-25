@@ -14,6 +14,8 @@ from manual_edits import init_manual_edits, render_editable_table, manual_edit, 
 app = Flask(__name__)
 
 UPLOAD_FOLDER = tempfile.mkdtemp()
+
+# Output Files
 RESULT_FILE = os.path.join(UPLOAD_FOLDER, "result_output.xlsx")
 RESULT_CSV_FILE = os.path.join(UPLOAD_FOLDER, "result_output.csv")
 
